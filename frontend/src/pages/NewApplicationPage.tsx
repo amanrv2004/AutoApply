@@ -52,6 +52,7 @@ export function NewApplicationPage() {
   const [allowDuplicate, setAllowDuplicate] = useState(false);
   const [processingStep, setProcessingStep] = useState<string | null>(null);
   const [progress, setProgress] = useState<number>(0);
+  const [generatedRoleAppId, setGeneratedRoleAppId] = useState<string | null>(null);
 
   // Bulk queue state
   const [bulkText, setBulkText] = useState('');
@@ -157,10 +158,10 @@ export function NewApplicationPage() {
         aiConsent: true,
       });
       setProgress(100);
+      setGeneratedRoleAppId(res.application._id);
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
       queryClient.invalidateQueries({ queryKey: ['applications'] });
-      toast.success('Role-based email generated! Review and approve to send.');
-      navigate(`/applications/${res.application._id}/preview`);
+      toast.success('Done! Now check "I agree" and click "Analyze application".');
     } catch (err) {
       toast.error(extractApiError(err, 'Failed to generate email.').message);
     } finally {
@@ -172,7 +173,17 @@ export function NewApplicationPage() {
   const handleAnalyze = async () => {
     const hasJd = jdFiles.length > 0 || Boolean(jdRawText.trim());
 
-    // If user only entered HR email + job role (no JD), jump straight to role-based email generation
+    // If role-based email was already generated inside the Recruiter card, require consent & open Preview
+    if (!hasJd && generatedRoleAppId) {
+      if (!aiConsent) {
+        toast.error('Please tick "I agree" before continuing.');
+        return;
+      }
+      navigate(`/applications/${generatedRoleAppId}/preview`);
+      return;
+    }
+
+    // If user only entered HR email + job role (no JD), generate the role-based email
     if (!hasJd && recruiterEmail.trim() && jobRole.trim()) {
       await handleQuickRoleGenerate();
       return;
@@ -592,7 +603,10 @@ export function NewApplicationPage() {
                     type="email"
                     placeholder="hr@company.com"
                     value={recruiterEmail}
-                    onChange={(e) => setRecruiterEmail(e.target.value)}
+                    onChange={(e) => {
+                      setRecruiterEmail(e.target.value);
+                      setGeneratedRoleAppId(null);
+                    }}
                   />
                 </div>
 
@@ -604,7 +618,10 @@ export function NewApplicationPage() {
                     id="job-role"
                     placeholder="e.g. React Developer, Software Intern"
                     value={jobRole}
-                    onChange={(e) => setJobRole(e.target.value)}
+                    onChange={(e) => {
+                      setJobRole(e.target.value);
+                      setGeneratedRoleAppId(null);
+                    }}
                   />
                 </div>
 
@@ -616,7 +633,10 @@ export function NewApplicationPage() {
                     id="company-name"
                     placeholder="e.g. Nimbus Labs"
                     value={companyName}
-                    onChange={(e) => setCompanyName(e.target.value)}
+                    onChange={(e) => {
+                      setCompanyName(e.target.value);
+                      setGeneratedRoleAppId(null);
+                    }}
                   />
                 </div>
 
@@ -628,21 +648,42 @@ export function NewApplicationPage() {
                     id="recruiter-name"
                     placeholder="e.g. Ananya Rao"
                     value={recruiterName}
-                    onChange={(e) => setRecruiterName(e.target.value)}
+                    onChange={(e) => {
+                      setRecruiterName(e.target.value);
+                      setGeneratedRoleAppId(null);
+                    }}
                   />
                 </div>
               </div>
 
               <Button
                 type="button"
-                variant="secondary"
-                className="mt-4 w-full"
+                variant={generatedRoleAppId ? 'outline' : 'secondary'}
+                className={`mt-4 w-full ${
+                  generatedRoleAppId
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : ''
+                }`}
                 disabled={Boolean(processingStep) || !recruiterEmail.trim() || !jobRole.trim()}
                 onClick={handleQuickRoleGenerate}
               >
-                <Sparkles className="h-4 w-4" />
-                Generate email for role
+                {generatedRoleAppId ? (
+                  <>
+                    <CheckCircle2 className="h-4 w-4" />
+                    Done
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    Generate email for role
+                  </>
+                )}
               </Button>
+              {generatedRoleAppId && (
+                <p className="mt-2 text-center text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                  Email ready! Tick &ldquo;I agree&rdquo; below and click Analyze application.
+                </p>
+              )}
             </Card>
 
             {/* C. Resume */}
