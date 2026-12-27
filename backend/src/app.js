@@ -8,6 +8,7 @@ import { connectDB } from './config/db.js';
 import apiRoutes from './routes/index.js';
 import { generalLimiter } from './middleware/rateLimit.js';
 import { notFoundHandler, errorHandler } from './middleware/errorHandler.js';
+import { forbidden } from './utils/errors.js';
 import { stripMongoOperators } from './utils/sanitize.js';
 
 export function createApp() {
@@ -21,12 +22,19 @@ export function createApp() {
     })
   );
 
-  const normalizedFrontend = String(env.frontendUrl || '').trim().replace(/\/$/, '');
+  const envOrigins = String(env.frontendUrl || '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/$/, ''))
+    .filter(Boolean);
+
   const allowedOrigins = [
-    normalizedFrontend,
-    'http://localhost:5173',
-    'http://127.0.0.1:5173',
-  ].filter(Boolean);
+    ...new Set([
+      ...envOrigins,
+      'https://frontend-eight-ruby-44.vercel.app',
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+    ]),
+  ];
 
   app.use(
     cors({
@@ -35,7 +43,9 @@ export function createApp() {
         if (!cleanOrigin || allowedOrigins.includes(cleanOrigin)) {
           return callback(null, true);
         }
-        return callback(new Error(`CORS policy blocked origin: ${origin}`));
+        return callback(
+          forbidden(`CORS policy blocked origin: ${origin}`, 'CORS_BLOCKED')
+        );
       },
       credentials: true,
     })

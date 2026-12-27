@@ -21,8 +21,15 @@ import {
 
 const TOKEN_KEY = 'autoapply_token';
 
+function normalizeApiBaseUrl(raw?: string) {
+  const trimmed = String(raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '/api';
+  if (trimmed === '/api' || trimmed.endsWith('/api')) return trimmed;
+  return `${trimmed}/api`;
+}
+
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: normalizeApiBaseUrl(import.meta.env.VITE_API_URL),
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
