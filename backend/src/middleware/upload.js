@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import multer from 'multer';
@@ -13,12 +14,29 @@ import {
   ALLOWED_RESUME_MIMES,
 } from '../utils/fileValidation.js';
 
-fs.mkdirSync(env.uploadDir, { recursive: true });
+function ensureWritableUploadDir() {
+  try {
+    fs.mkdirSync(env.uploadDir, { recursive: true });
+    return env.uploadDir;
+  } catch (err) {
+    // Serverless environments (e.g. Vercel /var/task) are read-only — fall back to /tmp
+    if (err && (err.code === 'EROFS' || err.code === 'EACCES')) {
+      const tmpDir = path.join(os.tmpdir(), 'autoapply-uploads');
+      fs.mkdirSync(tmpDir, { recursive: true });
+      return tmpDir;
+    }
+    throw err;
+  }
+}
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    fs.mkdirSync(env.uploadDir, { recursive: true });
-    cb(null, env.uploadDir);
+    try {
+      const dir = ensureWritableUploadDir();
+      cb(null, dir);
+    } catch (err) {
+      cb(err);
+    }
   },
   filename: (_req, file, cb) => {
     const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^.a-z0-9]/g, '');

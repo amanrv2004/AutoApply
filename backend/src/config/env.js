@@ -1,4 +1,5 @@
 import dotenv from 'dotenv';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +23,9 @@ export const env = {
   googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
   googleRedirectUri:
     process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5001/api/gmail/callback',
-  uploadDir: path.resolve(backendRoot, process.env.UPLOAD_DIR || './uploads'),
+  uploadDir: process.env.VERCEL
+    ? path.join(os.tmpdir(), 'autoapply-uploads')
+    : path.resolve(backendRoot, process.env.UPLOAD_DIR || './uploads'),
   maxFileSizeMb: Number(process.env.MAX_FILE_SIZE_MB || 10),
   maxFilesPerJob: Number(process.env.MAX_FILES_PER_JOB || 10),
 };
