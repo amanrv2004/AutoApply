@@ -67,6 +67,8 @@ export function GroupsPage() {
   // Apply loading state
   const [applyingJobId, setApplyingJobId] = useState<string | null>(null);
   const [deleteGroupOpen, setDeleteGroupOpen] = useState(false);
+  const [memberToRemove, setMemberToRemove] = useState<{ email: string; name: string } | null>(null);
+  const [removingMember, setRemovingMember] = useState(false);
 
   const { data: groupsData, isLoading: loadingGroups } = useQuery({
     queryKey: ['groups'],
@@ -170,15 +172,19 @@ export function GroupsPage() {
     }
   };
 
-  const handleRemoveMember = async (email: string) => {
-    if (!selectedGroupId) return;
+  const handleRemoveMember = async () => {
+    if (!selectedGroupId || !memberToRemove) return;
+    setRemovingMember(true);
     try {
-      const res = await groupsApi.removeMember(selectedGroupId, email);
+      const res = await groupsApi.removeMember(selectedGroupId, memberToRemove.email);
       toast.success(res.message);
+      setMemberToRemove(null);
       await refetchDetail();
       queryClient.invalidateQueries({ queryKey: ['groups'] });
     } catch (err) {
       toast.error(extractApiError(err).message);
+    } finally {
+      setRemovingMember(false);
     }
   };
 
@@ -426,8 +432,12 @@ export function GroupsPage() {
                         )}
                         {m.role !== 'owner' && activeGroup.isOwner && (
                           <button
-                            onClick={() => handleRemoveMember(m.email)}
+                            type="button"
+                            onClick={() =>
+                              setMemberToRemove({ email: m.email, name: m.name || m.email })
+                            }
                             className="text-muted-foreground hover:text-destructive"
+                            title={`Remove ${m.name || m.email}`}
                             aria-label={`Remove ${m.email}`}
                           >
                             <X className="h-3 w-3" />
@@ -817,6 +827,17 @@ export function GroupsPage() {
           </div>
         </div>
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(memberToRemove)}
+        title={`Remove ${memberToRemove?.name || 'member'}?`}
+        description={`Are you sure you want to remove ${memberToRemove?.email} from "${activeGroup?.name}"? They will lose access to shared jobs and group chat.`}
+        confirmLabel={removingMember ? 'Removing...' : 'Remove member'}
+        destructive
+        loading={removingMember}
+        onConfirm={handleRemoveMember}
+        onCancel={() => setMemberToRemove(null)}
+      />
 
       <ConfirmDialog
         open={deleteGroupOpen}
