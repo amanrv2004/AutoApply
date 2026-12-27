@@ -143,6 +143,7 @@ export interface ApplicationItem {
   recruiterName?: string;
   applicationChannel?: 'email' | 'form';
   portalUrl?: string;
+  shortJd?: string;
   matchScore: number | null;
   scoreBreakdown?: {
     skills: ScoreBreakdownItem;
@@ -250,6 +251,18 @@ export interface SharedJobItem {
   appliedBy: Array<{ userId: string; name: string; appliedAt: string }>;
   hasCurrentUserApplied: boolean;
   myApplicationId: string | null;
+  canDelete: boolean;
+  createdAt: string;
+}
+
+export interface GroupMessageItem {
+  id: string;
+  groupId: string;
+  senderId: string;
+  senderName: string;
+  senderEmail: string;
+  text: string;
+  isMine: boolean;
   canDelete: boolean;
   createdAt: string;
 }

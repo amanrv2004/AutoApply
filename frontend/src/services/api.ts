@@ -5,6 +5,7 @@ import type {
   EmailTemplateItem,
   GmailInfo,
   GroupItem,
+  GroupMessageItem,
   HrMessageItem,
   JobItem,
   RecruiterItem,
@@ -363,10 +364,28 @@ export const gmailApi = {
 };
 
 export const applicationApi = {
+  summarizeFormJd: (jdText: string) =>
+    api
+      .post<{
+        summary: {
+          companyName: string;
+          jobTitle: string;
+          shortSummary: string;
+          keySkills: string[];
+          location: string;
+          experience: string;
+          salary: string;
+          deadline: string;
+          portalUrl: string;
+          shortJdText: string;
+        };
+      }>('/applications/form/summarize', { jdText })
+      .then((r) => r.data),
   logForm: (payload: {
     portalUrl: string;
     jobTitle: string;
     companyName?: string;
+    shortJd?: string;
     notes?: string;
     markApplied?: boolean;
     resumeId?: string | null;
@@ -518,4 +537,14 @@ export const groupsApi = {
         { resumeId, markFormApplied }
       )
       .then((r) => r.data),
+  listMessages: (groupId: string) =>
+    api
+      .get<{ messages: GroupMessageItem[] }>(`/groups/${groupId}/messages`)
+      .then((r) => r.data),
+  sendMessage: (groupId: string, text: string) =>
+    api
+      .post<{ message: GroupMessageItem }>(`/groups/${groupId}/messages`, { text })
+      .then((r) => r.data),
+  deleteMessage: (groupId: string, messageId: string) =>
+    api.delete(`/groups/${groupId}/messages/${messageId}`).then((r) => r.data),
 };

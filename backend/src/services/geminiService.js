@@ -499,3 +499,41 @@ RULES:
   const words = bodyWithLinks.trim().split(/\s+/).filter(Boolean).length;
   return { ...generated, body: bodyWithLinks, wordCount: words };
 }
+
+export const ShortJdSummarySchema = z.object({
+  companyName: z.string().default(''),
+  jobTitle: z.string().default(''),
+  shortSummary: z.string().default(''),
+  keySkills: z.array(z.string()).default([]),
+  location: z.string().default('Unavailable'),
+  experience: z.string().default('Unavailable'),
+  salary: z.string().default('Unavailable'),
+  deadline: z.string().default('Unavailable'),
+  portalUrl: z.string().default(''),
+});
+
+export async function summarizeShortJdWithGemini(jdText = '') {
+  const model = createGeminiModel({ temperature: 0.1, maxOutputTokens: 900 });
+
+  const systemMsg = new SystemMessage(
+    `${SECURITY_PREAMBLE}
+You extract the most important facts from a job description into a crisp Short JD summary for a student/job seeker applying via Google Form.
+Rules:
+- shortSummary: 2–3 concise sentences covering the role, core work, and key expectation.
+- keySkills: up to 10 most important technical/role skills mentioned.
+- location, experience, salary (or stipend), deadline: extract exact values if mentioned, otherwise "Unavailable".
+- portalUrl: copy any Google Form (forms.gle / docs.google.com/forms) or apply link if present, otherwise "".
+- companyName, jobTitle: extract if mentioned, otherwise "".`
+  );
+
+  const humanMsg = new HumanMessage(
+    `Extract the important details and write a short JD summary:\n\n<untrusted_data>\n${sanitizeUntrustedText(jdText, 20000)}\n</untrusted_data>`
+  );
+
+  return invokeStructured(
+    model,
+    [systemMsg, humanMsg],
+    ShortJdSummarySchema,
+    '{companyName, jobTitle, shortSummary, keySkills[], location, experience, salary, deadline, portalUrl}'
+  );
+}

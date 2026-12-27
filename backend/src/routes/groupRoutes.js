@@ -21,4 +21,8 @@ router.post('/:groupId/jobs', asyncHandler(groupController.shareJobToGroup));
 router.delete('/:groupId/jobs/:sharedJobId', asyncHandler(groupController.deleteSharedJob));
 router.post('/:groupId/jobs/:sharedJobId/apply', aiLimiter, asyncHandler(groupController.applyToSharedJob));
 
+router.get('/:groupId/messages', asyncHandler(groupController.listGroupMessages));
+router.post('/:groupId/messages', asyncHandler(groupController.sendGroupMessage));
+router.delete('/:groupId/messages/:messageId', asyncHandler(groupController.deleteGroupMessage));
+
 export default router;

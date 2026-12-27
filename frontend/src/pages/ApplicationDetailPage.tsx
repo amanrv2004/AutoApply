@@ -192,18 +192,42 @@ export function ApplicationDetailPage() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card className="p-6 lg:col-span-2 space-y-3">
-          <h2 className="text-base font-semibold">Email content</h2>
-          <p className="text-sm font-medium text-foreground">
-            Subject: {app.finalSubject || app.generatedSubject || '—'}
-          </p>
-          <div className="rounded-lg bg-muted/40 p-4 text-sm whitespace-pre-wrap leading-relaxed text-foreground">
-            {app.finalBody || app.generatedBody || 'No email body generated yet.'}
-          </div>
-          {app.gmailMessageId && (
-            <p className="text-xs text-muted-foreground">
-              Gmail Message ID: <code className="font-mono">{app.gmailMessageId}</code> · Sent{' '}
-              {formatDateTime(app.sentAt)}
-            </p>
+          {app.applicationChannel === 'form' ? (
+            <>
+              <h2 className="text-base font-semibold">Short JD summary</h2>
+              <div className="rounded-lg bg-muted/40 p-4 text-sm whitespace-pre-wrap leading-relaxed text-foreground">
+                {app.shortJd || 'No Short JD saved for this Google Form application.'}
+              </div>
+              {app.portalUrl && (
+                <p className="text-xs text-muted-foreground break-all">
+                  Form URL:{' '}
+                  <a
+                    href={app.portalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-medium text-primary underline"
+                  >
+                    {app.portalUrl}
+                  </a>
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              <h2 className="text-base font-semibold">Email content</h2>
+              <p className="text-sm font-medium text-foreground">
+                Subject: {app.finalSubject || app.generatedSubject || '—'}
+              </p>
+              <div className="rounded-lg bg-muted/40 p-4 text-sm whitespace-pre-wrap leading-relaxed text-foreground">
+                {app.finalBody || app.generatedBody || 'No email body generated yet.'}
+              </div>
+              {app.gmailMessageId && (
+                <p className="text-xs text-muted-foreground">
+                  Gmail Message ID: <code className="font-mono">{app.gmailMessageId}</code> · Sent{' '}
+                  {formatDateTime(app.sentAt)}
+                </p>
+              )}
+            </>
           )}
         </Card>
 

@@ -1,4 +1,4 @@
-import { Group, SharedJob, User, Application, Job, Recruiter, Resume } from '../models/index.js';
+import { Group, SharedJob, GroupMessage, User, Application, Job, Recruiter, Resume } from '../models/index.js';
 import { badRequest, forbidden, notFound } from '../utils/errors.js';
 import { isValidEmail } from '../utils/email.js';
 import { isGeminiConfigured } from '../config/env.js';
@@ -303,6 +303,7 @@ export async function deleteGroup(req, res) {
 
   await Promise.all([
     SharedJob.deleteMany({ groupId: group._id }),
+    GroupMessage.deleteMany({ groupId: group._id }),
     Group.deleteOne({ _id: group._id }),
   ]);
 
@@ -358,7 +359,7 @@ export async function shareJobToGroup(req, res) {
       jobTitle: app.jobTitle || jobDoc?.jobTitle || 'Role',
       recipientEmail: String(app.recipientEmail || jobDoc?.hrEmail || '').trim().toLowerCase(),
       recruiterName: app.recruiterName || jobDoc?.hrName || '',
-      jobDescription: (jobDoc?.jobDescription || '').slice(0, 20000),
+      jobDescription: (jobDoc?.jobDescription || app.shortJd || '').slice(0, 20000),
       jobLocation: jobDoc?.jobLocation && jobDoc.jobLocation !== 'Unavailable' ? jobDoc.jobLocation : '',
       employmentType:
         jobDoc?.employmentType && jobDoc.employmentType !== 'Unavailable'
@@ -648,4 +649,96 @@ export async function applyToSharedJob(req, res) {
     nextRoute,
     message: 'Created your personalized application! Review and approve to send via your Gmail.',
   });
+}
+
+// ---------- Text-only Group Chat ----------
+
+export async function listGroupMessages(req, res) {
+  const group = await getAuthorizedGroup(req.params.groupId, req.user);
+  const { after } = req.query;
+
+  const filter = { groupId: group._id };
+  if (after) {
+    const afterDate = new Date(String(after));
+    if (!Number.isNaN(afterDate.getTime())) {
+      filter.createdAt = { $gt: afterDate };
+    }
+  }
+
+  const messages = await GroupMessage.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(100);
+
+  // Return oldest -> newest for natural chat order
+  messages.reverse();
+
+  const uid = String(req.userId);
+  const isOwner = String(group.createdBy) === uid;
+
+  res.json({
+    messages: messages.map((m) => ({
+      id: m._id.toString(),
+      groupId: m.groupId.toString(),
+      senderId: m.senderId.toString(),
+      senderName: m.senderName,
+      senderEmail: m.senderEmail,
+      text: m.text,
+      isMine: String(m.senderId) === uid,
+      canDelete: String(m.senderId) === uid || isOwner,
+      createdAt: m.createdAt,
+    })),
+  });
+}
+
+export async function sendGroupMessage(req, res) {
+  const group = await getAuthorizedGroup(req.params.groupId, req.user);
+  const rawText = typeof req.body?.text === 'string' ? req.body.text : '';
+  const text = rawText.replace(/\u0000/g, '').trim();
+
+  if (!text) {
+    throw badRequest('Message text cannot be empty.');
+  }
+  if (text.length > 2000) {
+    throw badRequest('Message must be 2000 characters or fewer.');
+  }
+
+  const msg = await GroupMessage.create({
+    groupId: group._id,
+    senderId: req.userId,
+    senderName: req.user.name || req.user.email,
+    senderEmail: req.user.email.toLowerCase(),
+    text,
+  });
+
+  res.status(201).json({
+    message: {
+      id: msg._id.toString(),
+      groupId: msg.groupId.toString(),
+      senderId: msg.senderId.toString(),
+      senderName: msg.senderName,
+      senderEmail: msg.senderEmail,
+      text: msg.text,
+      isMine: true,
+      canDelete: true,
+      createdAt: msg.createdAt,
+    },
+  });
+}
+
+export async function deleteGroupMessage(req, res) {
+  const group = await getAuthorizedGroup(req.params.groupId, req.user);
+  const msg = await GroupMessage.findOne({
+    _id: req.params.messageId,
+    groupId: group._id,
+  });
+  if (!msg) throw notFound('Message not found.');
+
+  const isOwner = String(group.createdBy) === String(req.userId);
+  const isSender = String(msg.senderId) === String(req.userId);
+  if (!isOwner && !isSender) {
+    throw forbidden('Only the sender or group owner can delete this message.');
+  }
+
+  await GroupMessage.deleteOne({ _id: msg._id });
+  res.json({ success: true });
 }

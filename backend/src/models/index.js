@@ -9,3 +9,4 @@ export { AuditLog } from './AuditLog.js';
 export { HrMessage } from './HrMessage.js';
 export { Group } from './Group.js';
 export { SharedJob } from './SharedJob.js';
+export { GroupMessage } from './GroupMessage.js';

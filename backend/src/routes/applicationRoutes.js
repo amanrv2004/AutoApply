@@ -10,6 +10,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/', asyncHandler(applicationController.listApplications));
+router.post('/form/summarize', asyncHandler(applicationController.summarizeFormJd));
 router.post('/form', asyncHandler(applicationController.logFormApplication));
 router.get('/:id', asyncHandler(applicationController.getApplication));
 router.put('/:id', validateBody(updateApplicationSchema), asyncHandler(applicationController.updateApplication));

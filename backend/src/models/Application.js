@@ -35,6 +35,7 @@ const applicationSchema = new mongoose.Schema(
     recruiterName: { type: String, default: '', trim: true },
     applicationChannel: { type: String, enum: ['email', 'form'], default: 'email' },
     portalUrl: { type: String, default: '', trim: true, maxlength: 500 },
+    shortJd: { type: String, default: '', maxlength: 4000 },
     matchScore: { type: Number, min: 0, max: 100, default: null },
     scoreBreakdown: {
       skills: { score: { type: Number, default: 0 }, max: { type: Number, default: 50 }, reason: { type: String, default: '' } },

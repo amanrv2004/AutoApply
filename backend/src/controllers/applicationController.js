@@ -1,13 +1,47 @@
 import { Application, Resume, Job, Recruiter } from '../models/index.js';
 import { badRequest, notFound } from '../utils/errors.js';
 import { escapeRegex, sanitizeUrl } from '../utils/sanitize.js';
+import { detectApplicationPortal } from '../utils/email.js';
+import { summarizeShortJdWithGemini } from '../services/geminiService.js';
 import { logAudit } from '../services/auditService.js';
+
+export async function summarizeFormJd(req, res) {
+  const jdText = String(req.body?.jdText || '').trim();
+  if (jdText.length < 20) {
+    throw badRequest('Paste at least a short job description (20+ characters).');
+  }
+
+  const portalInfo = detectApplicationPortal(jdText);
+  const summary = await summarizeShortJdWithGemini(jdText);
+
+  const detectedPortalUrl =
+    (summary.portalUrl && sanitizeUrl(summary.portalUrl)) || portalInfo.portalUrls[0] || '';
+
+  const parts = [];
+  if (summary.shortSummary) parts.push(summary.shortSummary.trim());
+  if (summary.keySkills?.length) parts.push(`Skills: ${summary.keySkills.join(', ')}`);
+  const meta = [];
+  if (summary.location && summary.location !== 'Unavailable') meta.push(`Location: ${summary.location}`);
+  if (summary.experience && summary.experience !== 'Unavailable') meta.push(`Exp: ${summary.experience}`);
+  if (summary.salary && summary.salary !== 'Unavailable') meta.push(`Salary/Stipend: ${summary.salary}`);
+  if (summary.deadline && summary.deadline !== 'Unavailable') meta.push(`Deadline: ${summary.deadline}`);
+  if (meta.length) parts.push(meta.join(' | '));
+
+  res.json({
+    summary: {
+      ...summary,
+      portalUrl: detectedPortalUrl,
+      shortJdText: parts.join('\n'),
+    },
+  });
+}
 
 export async function logFormApplication(req, res) {
   const {
     portalUrl = '',
     jobTitle = '',
     companyName = '',
+    shortJd = '',
     notes = '',
     markApplied = false,
     resumeId = null,
@@ -52,6 +86,7 @@ export async function logFormApplication(req, res) {
     recipientEmail: '',
     applicationChannel: 'form',
     portalUrl: cleanUrl,
+    shortJd: String(shortJd || '').trim().slice(0, 4000),
     emailStatus: isApplied ? 'Applied via Form' : 'Form Pending',
     sentAt: isApplied ? new Date() : null,
     notes: String(notes || '').trim(),

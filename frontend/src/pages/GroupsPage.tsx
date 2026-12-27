@@ -16,8 +16,10 @@ import {
   LogIn,
   Loader2,
   CheckCircle2,
+  MessageSquare,
 } from 'lucide-react';
 import { applicationApi, groupsApi, resumeApi } from '@/services/api';
+import { GroupChatPanel } from '@/components/GroupChatPanel';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Label, Textarea } from '@/components/ui/input';
@@ -30,6 +32,7 @@ export function GroupsPage() {
   const queryClient = useQueryClient();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+  const [groupTab, setGroupTab] = useState<'jobs' | 'chat'>('jobs');
   const [statusFilter, setStatusFilter] = useState<'all' | 'applied' | 'not_applied'>('all');
   const [search, setSearch] = useState('');
 
@@ -436,6 +439,36 @@ export function GroupsPage() {
                 </div>
               </Card>
 
+              {/* Main View Toggle: Shared jobs | Group chat */}
+              <div className="inline-flex rounded-lg border border-border bg-card p-1">
+                <button
+                  onClick={() => setGroupTab('jobs')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    groupTab === 'jobs'
+                      ? 'bg-secondary text-primary'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Shared jobs ({activeGroup.jobCount})
+                </button>
+                <button
+                  onClick={() => setGroupTab('chat')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                    groupTab === 'chat'
+                      ? 'bg-secondary text-primary'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  <MessageSquare className="h-3.5 w-3.5" />
+                  Group chat
+                </button>
+              </div>
+
+              {groupTab === 'chat' ? (
+                <GroupChatPanel groupId={activeGroup.id} groupName={activeGroup.name} />
+              ) : (
+                <>
               {/* Filters */}
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="inline-flex rounded-lg border border-border bg-card p-1">
@@ -611,6 +644,8 @@ export function GroupsPage() {
                     </Card>
                   ))}
                 </div>
+              )}
+                </>
               )}
             </>
           )}

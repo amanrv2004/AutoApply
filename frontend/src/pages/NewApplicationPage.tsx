@@ -29,6 +29,10 @@ export function NewApplicationPage() {
   const [formUrl, setFormUrl] = useState('');
   const [formRole, setFormRole] = useState('');
   const [formCompany, setFormCompany] = useState('');
+  const [formRawJd, setFormRawJd] = useState('');
+  const [formShortJd, setFormShortJd] = useState('');
+  const [formKeySkills, setFormKeySkills] = useState<string[]>([]);
+  const [extractingShortJd, setExtractingShortJd] = useState(false);
   const [formNotes, setFormNotes] = useState('');
   const [savingForm, setSavingForm] = useState(false);
   const [jdFiles, setJdFiles] = useState<File[]>([]);
@@ -267,6 +271,27 @@ export function NewApplicationPage() {
     }
   };
 
+  const handleExtractShortJd = async () => {
+    if (formRawJd.trim().length < 20) {
+      toast.error('Paste a job description (at least 20 characters) first.');
+      return;
+    }
+    setExtractingShortJd(true);
+    try {
+      const { summary } = await applicationApi.summarizeFormJd(formRawJd.trim());
+      setFormShortJd(summary.shortJdText || summary.shortSummary || '');
+      setFormKeySkills(summary.keySkills || []);
+      if (!formRole.trim() && summary.jobTitle) setFormRole(summary.jobTitle);
+      if (!formCompany.trim() && summary.companyName) setFormCompany(summary.companyName);
+      if (!formUrl.trim() && summary.portalUrl) setFormUrl(summary.portalUrl);
+      toast.success('AI extracted key details into Short JD!');
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not extract Short JD.').message);
+    } finally {
+      setExtractingShortJd(false);
+    }
+  };
+
   const handleLogForm = async (openAndMarkApplied: 'open' | 'applied') => {
     const cleanUrl = formUrl.trim();
     if (!cleanUrl) {
@@ -284,6 +309,7 @@ export function NewApplicationPage() {
         portalUrl: normalizedUrl,
         jobTitle: formRole.trim(),
         companyName: formCompany.trim(),
+        shortJd: formShortJd.trim(),
         notes: formNotes.trim(),
         markApplied: openAndMarkApplied === 'applied',
         resumeId: selectedResumeId || null,
@@ -740,12 +766,73 @@ export function NewApplicationPage() {
               </div>
             </div>
 
+            <div className="space-y-2 rounded-xl border border-border bg-background/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="form-raw-jd" className="text-xs font-semibold">
+                  Job Description (AI extracts key details into Short JD)
+                </Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={extractingShortJd || formRawJd.trim().length < 20}
+                  onClick={handleExtractShortJd}
+                >
+                  {extractingShortJd ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Extracting...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Extract short JD
+                    </>
+                  )}
+                </Button>
+              </div>
+              <Textarea
+                id="form-raw-jd"
+                className="min-h-[110px] text-xs"
+                placeholder="Paste the full job description or WhatsApp/LinkedIn post here — AI will pull out role, company, Google Form link, key skills, stipend/salary & deadline."
+                value={formRawJd}
+                onChange={(e) => setFormRawJd(e.target.value)}
+              />
+
+              {(formShortJd || formKeySkills.length > 0) && (
+                <div className="space-y-2 pt-2 border-t border-border">
+                  <Label htmlFor="form-short-jd" className="text-xs font-medium text-primary">
+                    Short JD (saved with this application &amp; shared to Groups)
+                  </Label>
+                  {formKeySkills.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {formKeySkills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-medium text-primary"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <Textarea
+                    id="form-short-jd"
+                    className="min-h-[90px] text-xs"
+                    value={formShortJd}
+                    onChange={(e) => setFormShortJd(e.target.value)}
+                    placeholder="Concise summary of the role..."
+                  />
+                </div>
+              )}
+            </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="form-notes">Notes (optional)</Label>
+              <Label htmlFor="form-notes">Personal notes (optional)</Label>
               <Textarea
                 id="form-notes"
-                className="min-h-[84px]"
-                placeholder="Deadline, stipend, referral details, or answers you submitted..."
+                className="min-h-[72px]"
+                placeholder="Referral details, answers submitted, or follow-up reminders..."
                 value={formNotes}
                 onChange={(e) => setFormNotes(e.target.value)}
               />
