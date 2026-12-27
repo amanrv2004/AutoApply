@@ -18,6 +18,7 @@ import { ApplicationDetailPage } from '@/pages/ApplicationDetailPage';
 import { ResumesPage } from '@/pages/ResumesPage';
 import { TemplatesPage } from '@/pages/TemplatesPage';
 import { RepliesPage } from '@/pages/RepliesPage';
+import { GroupsPage } from '@/pages/GroupsPage';
 import { GmailSettingsPage } from '@/pages/GmailSettingsPage';
 import { ProfilePage, SettingsPage } from '@/pages/ProfileSettingsPage';
 
@@ -58,6 +59,7 @@ export default function App() {
                 <Route path="/applications/:id/analysis" element={<AnalysisPage />} />
                 <Route path="/applications/:id/preview" element={<EmailPreviewPage />} />
                 <Route path="/replies" element={<RepliesPage />} />
+                <Route path="/groups" element={<GroupsPage />} />
                 <Route path="/resumes" element={<ResumesPage />} />
                 <Route path="/templates" element={<TemplatesPage />} />
                 <Route path="/gmail" element={<GmailSettingsPage />} />

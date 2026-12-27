@@ -134,6 +134,8 @@ export const updateApplicationSchema = z.object({
   jobTitle: z.string().trim().max(200).optional(),
   recipientEmail: z.string().trim().max(254).optional(),
   recruiterName: z.string().trim().max(160).optional(),
+  applicationChannel: z.enum(['email', 'form']).optional(),
+  portalUrl: z.string().trim().max(500).optional(),
   resumeId: z.string().optional().nullable(),
   attachResume: z.boolean().optional(),
   finalSubject: z.string().max(300).optional(),

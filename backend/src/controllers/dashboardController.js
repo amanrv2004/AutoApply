@@ -19,14 +19,25 @@ export async function getDashboardStats(req, res) {
 
   for (const app of apps) {
     if (
-      ['Sent', 'Interview Scheduled', 'Response Received', 'Rejected', 'Follow-up Required'].includes(
-        app.emailStatus
-      )
+      [
+        'Sent',
+        'Applied via Form',
+        'Interview Scheduled',
+        'Response Received',
+        'Rejected',
+        'Follow-up Required',
+      ].includes(app.emailStatus)
     ) {
       sent += 1;
     }
     if (app.emailStatus === 'Draft') drafts += 1;
-    if (app.emailStatus === 'Ready to Send' || app.emailStatus === 'Sending') pending += 1;
+    if (
+      app.emailStatus === 'Ready to Send' ||
+      app.emailStatus === 'Sending' ||
+      app.emailStatus === 'Form Pending'
+    ) {
+      pending += 1;
+    }
     if (app.emailStatus === 'Failed') failed += 1;
     if (
       ['Response Received', 'Interview Scheduled', 'Rejected', 'Offer'].includes(

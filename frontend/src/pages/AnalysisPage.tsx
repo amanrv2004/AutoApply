@@ -163,17 +163,40 @@ export function AnalysisPage() {
               portal link instead of emailing.
             </p>
             {job.portalUrls?.length > 0 && (
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1.5">
                 {job.portalUrls.map((url) => (
-                  <a
-                    key={url}
-                    href={url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline dark:text-indigo-300"
-                  >
-                    {url} <ExternalLink className="h-3 w-3" />
-                  </a>
+                  <div key={url} className="inline-flex flex-wrap items-center gap-2">
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 underline dark:text-indigo-300"
+                    >
+                      {url} <ExternalLink className="h-3 w-3" />
+                    </a>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await applicationApi.update(app._id, {
+                            portalUrl: url,
+                            applicationChannel: 'form',
+                          });
+                          await applicationApi.updateStatus(app._id, {
+                            emailStatus: 'Applied via Form',
+                          });
+                          toast.success('Recorded as Applied via Form!');
+                          window.open(url, '_blank', 'noopener,noreferrer');
+                          await refetch();
+                        } catch (err) {
+                          toast.error(extractApiError(err).message);
+                        }
+                      }}
+                    >
+                      Open &amp; mark applied
+                    </Button>
+                  </div>
                 ))}
               </div>
             )}

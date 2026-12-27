@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { FileText, Image as ImageIcon, X, Loader2, Layers, Sparkles } from 'lucide-react';
+import { FileText, Image as ImageIcon, X, Loader2, Layers, Sparkles, ExternalLink, CheckCircle2 } from 'lucide-react';
 import {
   aiApi,
+  applicationApi,
   bulkApi,
   configApi,
   jobApi,
@@ -24,7 +25,12 @@ export function NewApplicationPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [mode, setMode] = useState<'single' | 'bulk'>('single');
+  const [mode, setMode] = useState<'single' | 'form' | 'bulk'>('single');
+  const [formUrl, setFormUrl] = useState('');
+  const [formRole, setFormRole] = useState('');
+  const [formCompany, setFormCompany] = useState('');
+  const [formNotes, setFormNotes] = useState('');
+  const [savingForm, setSavingForm] = useState(false);
   const [jdFiles, setJdFiles] = useState<File[]>([]);
   const [jdRawText, setJdRawText] = useState('');
   const [jdDragActive, setJdDragActive] = useState(false);
@@ -261,6 +267,41 @@ export function NewApplicationPage() {
     }
   };
 
+  const handleLogForm = async (openAndMarkApplied: 'open' | 'applied') => {
+    const cleanUrl = formUrl.trim();
+    if (!cleanUrl) {
+      toast.error('Please paste the Google Form or portal link.');
+      return;
+    }
+    if (!formRole.trim()) {
+      toast.error('Please enter the job role / title.');
+      return;
+    }
+    setSavingForm(true);
+    try {
+      const normalizedUrl = cleanUrl.startsWith('http') ? cleanUrl : `https://${cleanUrl}`;
+      const res = await applicationApi.logForm({
+        portalUrl: normalizedUrl,
+        jobTitle: formRole.trim(),
+        companyName: formCompany.trim(),
+        notes: formNotes.trim(),
+        markApplied: openAndMarkApplied === 'applied',
+        resumeId: selectedResumeId || null,
+      });
+      toast.success(res.message);
+      queryClient.invalidateQueries({ queryKey: ['applications'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+      if (openAndMarkApplied === 'open') {
+        window.open(normalizedUrl, '_blank', 'noopener,noreferrer');
+      }
+      navigate(`/applications/${res.application._id}`);
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not save Google Form application.').message);
+    } finally {
+      setSavingForm(false);
+    }
+  };
+
   const handleBulkQueue = async () => {
     const blocks = bulkText
       .split(/\n---+\n/)
@@ -323,7 +364,18 @@ export function NewApplicationPage() {
                 : 'text-muted-foreground hover:text-foreground'
             }`}
           >
-            Single application
+            Email / JD apply
+          </button>
+          <button
+            onClick={() => setMode('form')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+              mode === 'form'
+                ? 'bg-secondary text-primary'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            Google Form / Portal
           </button>
           <button
             onClick={() => setMode('bulk')}
@@ -641,6 +693,91 @@ export function NewApplicationPage() {
             </Button>
           </div>
         </>
+      ) : mode === 'form' ? (
+        /* Google Form / Portal Application Tracker */
+        <Card className="p-6 max-w-2xl space-y-5">
+          <div>
+            <h2 className="text-base font-semibold text-foreground">
+              Track a Google Form or Portal application
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Paste your Google Form link (<code>forms.gle/...</code> or{' '}
+              <code>docs.google.com/forms/...</code>) or any career portal link. It will be saved
+              in your Application History and can be shared with your friends in Groups.
+            </p>
+          </div>
+
+          <div className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="form-url">Google Form / Portal URL *</Label>
+              <Input
+                id="form-url"
+                type="url"
+                placeholder="https://docs.google.com/forms/d/e/..."
+                value={formUrl}
+                onChange={(e) => setFormUrl(e.target.value)}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="form-role">Job role *</Label>
+                <Input
+                  id="form-role"
+                  placeholder="e.g. Full Stack Intern"
+                  value={formRole}
+                  onChange={(e) => setFormRole(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="form-company">Company name (optional)</Label>
+                <Input
+                  id="form-company"
+                  placeholder="e.g. Nimbus Labs"
+                  value={formCompany}
+                  onChange={(e) => setFormCompany(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="form-notes">Notes (optional)</Label>
+              <Textarea
+                id="form-notes"
+                className="min-h-[84px]"
+                placeholder="Deadline, stipend, referral details, or answers you submitted..."
+                value={formNotes}
+                onChange={(e) => setFormNotes(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+            Note: Google blocks external apps from detecting Form submissions automatically. Open
+            the form, submit it, then click <strong>I submitted this form</strong> on the next
+            screen (or click <strong>Record as Applied</strong> if you already submitted it).
+          </p>
+
+          <div className="flex flex-wrap gap-3">
+            <Button
+              size="lg"
+              disabled={savingForm}
+              onClick={() => handleLogForm('open')}
+            >
+              <ExternalLink className="h-4 w-4" />
+              {savingForm ? 'Saving...' : 'Open Form & Track'}
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              disabled={savingForm}
+              onClick={() => handleLogForm('applied')}
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              I already applied (Record)
+            </Button>
+          </div>
+        </Card>
       ) : (
         /* Optional Bulk Queue Module (Section 13) */
         <Card className="p-6 space-y-4">

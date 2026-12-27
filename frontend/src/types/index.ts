@@ -116,6 +116,8 @@ export type EmailStatus =
   | 'Sending'
   | 'Sent'
   | 'Failed'
+  | 'Form Pending'
+  | 'Applied via Form'
   | 'Follow-up Required'
   | 'Response Received'
   | 'Rejected'
@@ -139,6 +141,8 @@ export interface ApplicationItem {
   jobTitle: string;
   recipientEmail: string;
   recruiterName?: string;
+  applicationChannel?: 'email' | 'form';
+  portalUrl?: string;
   matchScore: number | null;
   scoreBreakdown?: {
     skills: ScoreBreakdownItem;
@@ -203,6 +207,51 @@ export interface HrMessageItem {
   receivedAt: string;
   isRead: boolean;
   matchedBy: 'tracked' | 'application' | 'thread';
+}
+
+export interface GroupMemberItem {
+  userId: string | null;
+  email: string;
+  name: string;
+  role: 'owner' | 'member';
+  status: 'active' | 'pending_signup';
+  joinedAt: string;
+}
+
+export interface GroupItem {
+  id: string;
+  name: string;
+  description: string;
+  inviteCode: string;
+  isOwner: boolean;
+  memberCount: number;
+  jobCount: number;
+  appliedCount: number;
+  notAppliedCount: number;
+  members: GroupMemberItem[];
+  createdAt: string;
+}
+
+export interface SharedJobItem {
+  id: string;
+  groupId: string;
+  sharedBy: string;
+  sharedByName: string;
+  companyName: string;
+  jobTitle: string;
+  recipientEmail: string;
+  recruiterName: string;
+  jobDescription: string;
+  jobLocation: string;
+  employmentType: string;
+  portalUrl: string;
+  notes: string;
+  sharedStatus: 'applied' | 'not_applied';
+  appliedBy: Array<{ userId: string; name: string; appliedAt: string }>;
+  hasCurrentUserApplied: boolean;
+  myApplicationId: string | null;
+  canDelete: boolean;
+  createdAt: string;
 }
 
 export interface DashboardStatsResponse {

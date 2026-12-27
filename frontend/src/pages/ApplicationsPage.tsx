@@ -17,6 +17,8 @@ const STATUS_OPTIONS = [
   'Draft',
   'Ready to Send',
   'Sent',
+  'Form Pending',
+  'Applied via Form',
   'Failed',
   'Follow-up Required',
   'Response Received',

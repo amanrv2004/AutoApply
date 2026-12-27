@@ -1,7 +1,79 @@
 import { Application, Resume, Job, Recruiter } from '../models/index.js';
-import { notFound } from '../utils/errors.js';
-import { escapeRegex } from '../utils/sanitize.js';
+import { badRequest, notFound } from '../utils/errors.js';
+import { escapeRegex, sanitizeUrl } from '../utils/sanitize.js';
 import { logAudit } from '../services/auditService.js';
+
+export async function logFormApplication(req, res) {
+  const {
+    portalUrl = '',
+    jobTitle = '',
+    companyName = '',
+    notes = '',
+    markApplied = false,
+    resumeId = null,
+    jobId = null,
+  } = req.body || {};
+
+  const cleanUrl = sanitizeUrl(portalUrl);
+  if (!cleanUrl) {
+    throw badRequest(
+      'Please enter a valid Google Form or portal URL (e.g. https://forms.gle/... or https://docs.google.com/forms/...).',
+      'INVALID_PORTAL_URL'
+    );
+  }
+  const cleanTitle = String(jobTitle || '').trim();
+  if (cleanTitle.length < 2) {
+    throw badRequest('Please enter the job role / title.');
+  }
+
+  let resumeName = '';
+  let resolvedResumeId = resumeId || null;
+  if (resolvedResumeId) {
+    const r = await Resume.findOne({ _id: resolvedResumeId, userId: req.userId }).select('originalFilename');
+    if (r) resumeName = r.originalFilename;
+    else resolvedResumeId = null;
+  } else {
+    const def = await Resume.findOne({ userId: req.userId, isDefault: true }).select('_id originalFilename');
+    if (def) {
+      resolvedResumeId = def._id;
+      resumeName = def.originalFilename;
+    }
+  }
+
+  const isApplied = Boolean(markApplied);
+  const application = await Application.create({
+    userId: req.userId,
+    jobId: jobId || null,
+    resumeId: resolvedResumeId,
+    resumeName,
+    attachResume: false,
+    companyName: String(companyName || '').trim() || 'Unavailable',
+    jobTitle: cleanTitle,
+    recipientEmail: '',
+    applicationChannel: 'form',
+    portalUrl: cleanUrl,
+    emailStatus: isApplied ? 'Applied via Form' : 'Form Pending',
+    sentAt: isApplied ? new Date() : null,
+    notes: String(notes || '').trim(),
+  });
+
+  await logAudit({
+    userId: req.userId,
+    action: 'application.form_log',
+    resourceType: 'Application',
+    resourceId: application._id,
+    status: 'success',
+    req,
+    metadata: { portalUrl: cleanUrl, emailStatus: application.emailStatus },
+  });
+
+  res.status(201).json({
+    application,
+    message: isApplied
+      ? 'Google Form application recorded as Applied!'
+      : 'Saved as Form Pending — submit the form and click "I submitted this form" to confirm.',
+  });
+}
 
 export async function listApplications(req, res) {
   const {
@@ -110,6 +182,9 @@ export async function updateApplicationStatus(req, res) {
   if (req.body.notes !== undefined) updates.notes = req.body.notes;
 
   // Keep responseStatus and emailStatus synchronized nicely when user clicks quick actions
+  if (req.body.emailStatus === 'Applied via Form') {
+    updates.sentAt = new Date();
+  }
   if (req.body.emailStatus === 'Interview Scheduled' && !req.body.responseStatus) {
     updates.responseStatus = 'Interview Scheduled';
   }

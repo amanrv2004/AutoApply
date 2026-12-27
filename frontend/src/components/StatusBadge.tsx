@@ -6,6 +6,8 @@ const STATUS_MAP: Record<
   { variant: 'success' | 'warning' | 'destructive' | 'indigo' | 'muted' | 'default'; label: string }
 > = {
   Sent: { variant: 'success', label: 'Sent' },
+  'Applied via Form': { variant: 'success', label: 'Applied via form' },
+  'Form Pending': { variant: 'warning', label: 'Form pending' },
   'Interview Scheduled': { variant: 'indigo', label: 'Interview scheduled' },
   'Response Received': { variant: 'indigo', label: 'Response received' },
   Draft: { variant: 'warning', label: 'Draft' },

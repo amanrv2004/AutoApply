@@ -6,6 +6,8 @@ export const EMAIL_STATUSES = [
   'Sending',
   'Sent',
   'Failed',
+  'Form Pending',
+  'Applied via Form',
   'Follow-up Required',
   'Response Received',
   'Rejected',
@@ -31,6 +33,8 @@ const applicationSchema = new mongoose.Schema(
     jobTitleKey: { type: String, default: '', index: true },
     recipientEmail: { type: String, default: '', lowercase: true, trim: true },
     recruiterName: { type: String, default: '', trim: true },
+    applicationChannel: { type: String, enum: ['email', 'form'], default: 'email' },
+    portalUrl: { type: String, default: '', trim: true, maxlength: 500 },
     matchScore: { type: Number, min: 0, max: 100, default: null },
     scoreBreakdown: {
       skills: { score: { type: Number, default: 0 }, max: { type: Number, default: 50 }, reason: { type: String, default: '' } },

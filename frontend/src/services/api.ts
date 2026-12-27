@@ -4,10 +4,12 @@ import type {
   DashboardStatsResponse,
   EmailTemplateItem,
   GmailInfo,
+  GroupItem,
   HrMessageItem,
   JobItem,
   RecruiterItem,
   ResumeItem,
+  SharedJobItem,
   TrackedEmailItem,
   UserProfile,
 } from '@/types';
@@ -361,6 +363,18 @@ export const gmailApi = {
 };
 
 export const applicationApi = {
+  logForm: (payload: {
+    portalUrl: string;
+    jobTitle: string;
+    companyName?: string;
+    notes?: string;
+    markApplied?: boolean;
+    resumeId?: string | null;
+    jobId?: string | null;
+  }) =>
+    api
+      .post<{ application: ApplicationItem; message: string }>('/applications/form', payload)
+      .then((r) => r.data),
   list: (params?: { search?: string; status?: string; minScore?: string; fromDate?: string; toDate?: string }) =>
     api
       .get<{ applications: ApplicationItem[]; pagination: { total: number; page: number; pages: number } }>(
@@ -450,6 +464,58 @@ export const inboxApi = {
     api
       .delete<{ trackedEmails: TrackedEmailItem[]; message: string }>(
         `/inbox/tracked-emails/${encodeURIComponent(email)}`
+      )
+      .then((r) => r.data),
+};
+
+export const groupsApi = {
+  list: () => api.get<{ groups: GroupItem[] }>('/groups').then((r) => r.data),
+  create: (payload: { name: string; description?: string }) =>
+    api.post<{ group: GroupItem }>('/groups', payload).then((r) => r.data),
+  join: (inviteCode: string) =>
+    api.post<{ group: GroupItem; message: string }>('/groups/join', { inviteCode }).then((r) => r.data),
+  detail: (groupId: string, params?: { status?: string; search?: string }) =>
+    api.get<{ group: GroupItem; jobs: SharedJobItem[] }>(`/groups/${groupId}`, { params }).then((r) => r.data),
+  delete: (groupId: string) => api.delete(`/groups/${groupId}`).then((r) => r.data),
+  addMember: (groupId: string, email: string) =>
+    api
+      .post<{ group: GroupItem; friendRegistered: boolean; message: string }>(
+        `/groups/${groupId}/members`,
+        { email }
+      )
+      .then((r) => r.data),
+  removeMember: (groupId: string, email: string) =>
+    api
+      .delete<{ group: GroupItem; message: string }>(
+        `/groups/${groupId}/members/${encodeURIComponent(email)}`
+      )
+      .then((r) => r.data),
+  shareJob: (
+    groupId: string,
+    payload: {
+      applicationId?: string;
+      companyName?: string;
+      jobTitle?: string;
+      recipientEmail?: string;
+      recruiterName?: string;
+      jobDescription?: string;
+      jobLocation?: string;
+      employmentType?: string;
+      portalUrl?: string;
+      notes?: string;
+      sharedStatus?: 'applied' | 'not_applied';
+    }
+  ) =>
+    api
+      .post<{ sharedJob: any; message: string }>(`/groups/${groupId}/jobs`, payload)
+      .then((r) => r.data),
+  deleteJob: (groupId: string, sharedJobId: string) =>
+    api.delete(`/groups/${groupId}/jobs/${sharedJobId}`).then((r) => r.data),
+  applyToJob: (groupId: string, sharedJobId: string, resumeId?: string, markFormApplied?: boolean) =>
+    api
+      .post<{ application: ApplicationItem; nextRoute: string; portalUrl?: string; message: string }>(
+        `/groups/${groupId}/jobs/${sharedJobId}/apply`,
+        { resumeId, markFormApplied }
       )
       .then((r) => r.data),
 };

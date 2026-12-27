@@ -10,6 +10,7 @@ import applicationRoutes from './applicationRoutes.js';
 import templateRoutes from './templateRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import inboxRoutes from './inboxRoutes.js';
+import groupRoutes from './groupRoutes.js';
 import { env, isGeminiConfigured, isGmailConfigured, isEncryptionConfigured } from '../config/env.js';
 import { getDbStatus } from '../config/db.js';
 
@@ -45,6 +46,7 @@ router.use('/gmail', gmailRoutes);
 router.use('/applications', applicationRoutes);
 router.use('/templates', templateRoutes);
 router.use('/inbox', inboxRoutes);
+router.use('/groups', groupRoutes);
 router.use('/', dashboardRoutes);
 
 export default router;
