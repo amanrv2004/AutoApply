@@ -1,8 +1,6 @@
-import { createApp } from './app.js';
+import app from './app.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { env, isGeminiConfigured, isGmailConfigured } from './config/env.js';
-
-const app = createApp();
 
 // Export Express app directly for Vercel Serverless Functions
 export default app;

@@ -91,3 +91,8 @@ export function createApp() {
 
   return app;
 }
+
+const app = createApp();
+
+// Default export for Vercel Serverless Functions (Express entrypoint detection)
+export default app;
