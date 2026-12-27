@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input, Label, Textarea } from '@/components/ui/input';
 import { extractApiError } from '@/utils';
-import { HrRepliesSection } from '@/components/HrRepliesSection';
 
 export function ProfilePage() {
   const { user, setUser } = useAuth();
@@ -121,13 +120,6 @@ export function ProfilePage() {
           </Button>
         </form>
       </Card>
-
-      {/* Tracked HR Email IDs & Incoming Emails on Profile */}
-      <HrRepliesSection
-        title="Tracked HR emails & received messages"
-        description="Add HR/recruiter email IDs below. Whenever they send you an email, it will appear right here on your profile."
-        compact
-      />
     </div>
   );
 }
