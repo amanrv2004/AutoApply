@@ -271,6 +271,54 @@ export function NewApplicationPage() {
     }
   };
 
+  const handleExtractAndSaveForm = async () => {
+    const raw = formRawJd.trim();
+    if (raw.length < 15) {
+      toast.error('Paste the job post text containing the Google Form link first.');
+      return;
+    }
+    setExtractingShortJd(true);
+    setSavingForm(true);
+    try {
+      const { summary } = await applicationApi.summarizeFormJd(raw);
+      const detectedUrl = (summary.portalUrl || formUrl).trim();
+      const detectedRole = (summary.jobTitle || formRole).trim() || 'Form Application';
+      const detectedCompany = (summary.companyName || formCompany).trim();
+      const shortText = (summary.shortJdText || summary.shortSummary || '').trim();
+
+      if (!detectedUrl) {
+        // Fill fields so user can quickly paste just the missing link
+        setFormShortJd(shortText);
+        setFormKeySkills(summary.keySkills || []);
+        if (detectedRole && !formRole.trim()) setFormRole(detectedRole);
+        if (detectedCompany && !formCompany.trim()) setFormCompany(detectedCompany);
+        toast.warning('No Google Form link was found in the text. Paste the URL below and save.');
+        return;
+      }
+
+      const normalizedUrl = detectedUrl.startsWith('http') ? detectedUrl : `https://${detectedUrl}`;
+      const res = await applicationApi.logForm({
+        portalUrl: normalizedUrl,
+        jobTitle: detectedRole,
+        companyName: detectedCompany,
+        shortJd: shortText,
+        notes: formNotes.trim(),
+        markApplied: false,
+        resumeId: selectedResumeId || null,
+      });
+
+      toast.success('Extracted & saved! Open the Google Form, apply, then click "I submitted this form".');
+      queryClient.invalidateQueries({ queryKey: ['applications'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
+      navigate(`/applications/${res.application._id}`);
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not extract and save form application.').message);
+    } finally {
+      setExtractingShortJd(false);
+      setSavingForm(false);
+    }
+  };
+
   const handleExtractShortJd = async () => {
     if (formRawJd.trim().length < 20) {
       toast.error('Paste a job description (at least 20 characters) first.');
@@ -720,89 +768,99 @@ export function NewApplicationPage() {
           </div>
         </>
       ) : mode === 'form' ? (
-        /* Google Form / Portal Application Tracker */
+        /* Ultra-simple Google Form flow: Paste text -> AI extracts & saves -> Open form -> I submitted */
         <Card className="p-6 max-w-2xl space-y-5">
           <div>
             <h2 className="text-base font-semibold text-foreground">
-              Track a Google Form or Portal application
+              Paste job text to extract &amp; save
             </h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Paste your Google Form link (<code>forms.gle/...</code> or{' '}
-              <code>docs.google.com/forms/...</code>) or any career portal link. It will be saved
-              in your Application History and can be shared with your friends in Groups.
+              Paste any WhatsApp, LinkedIn, or college message containing a Google Form link. AI
+              will extract the role, company, skills, stipend, deadline, and form link — save it
+              automatically — and take you straight to the <strong>Open Form</strong> &amp;{' '}
+              <strong>I submitted this form</strong> buttons.
             </p>
           </div>
 
-          <div className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="form-url">Google Form / Portal URL *</Label>
-              <Input
-                id="form-url"
-                type="url"
-                placeholder="https://docs.google.com/forms/d/e/..."
-                value={formUrl}
-                onChange={(e) => setFormUrl(e.target.value)}
-              />
-            </div>
+          <div className="space-y-2">
+            <Label htmlFor="form-raw-jd" className="text-xs font-semibold">
+              Job post / message text
+            </Label>
+            <Textarea
+              id="form-raw-jd"
+              className="min-h-[160px] text-sm"
+              placeholder="Paste the full job message here (including the forms.gle / docs.google.com/forms link)..."
+              value={formRawJd}
+              onChange={(e) => setFormRawJd(e.target.value)}
+            />
+          </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              size="lg"
+              disabled={extractingShortJd || savingForm || formRawJd.trim().length < 15}
+              onClick={handleExtractAndSaveForm}
+            >
+              {extractingShortJd || savingForm ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Extracting &amp; saving...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="h-4 w-4" />
+                  Extract &amp; Save Application
+                </>
+              )}
+            </Button>
+          </div>
+
+          {/* Optional manual fallback if text had no form link or user only has a bare URL */}
+          <details
+            className="rounded-xl border border-border bg-background/40 p-4 text-sm"
+            open={Boolean(formShortJd || formUrl)}
+          >
+            <summary className="cursor-pointer text-xs font-medium text-muted-foreground hover:text-foreground">
+              Or enter Form URL &amp; details manually
+            </summary>
+
+            <div className="mt-4 space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="form-role">Job role *</Label>
+                <Label htmlFor="form-url">Google Form / Portal URL *</Label>
                 <Input
-                  id="form-role"
-                  placeholder="e.g. Full Stack Intern"
-                  value={formRole}
-                  onChange={(e) => setFormRole(e.target.value)}
+                  id="form-url"
+                  type="url"
+                  placeholder="https://docs.google.com/forms/d/e/..."
+                  value={formUrl}
+                  onChange={(e) => setFormUrl(e.target.value)}
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="form-company">Company name (optional)</Label>
-                <Input
-                  id="form-company"
-                  placeholder="e.g. Nimbus Labs"
-                  value={formCompany}
-                  onChange={(e) => setFormCompany(e.target.value)}
-                />
-              </div>
-            </div>
 
-            <div className="space-y-2 rounded-xl border border-border bg-background/50 p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Label htmlFor="form-raw-jd" className="text-xs font-semibold">
-                  Job Description (AI extracts key details into Short JD)
-                </Label>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={extractingShortJd || formRawJd.trim().length < 20}
-                  onClick={handleExtractShortJd}
-                >
-                  {extractingShortJd ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Extracting...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5" />
-                      Extract short JD
-                    </>
-                  )}
-                </Button>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="form-role">Job role *</Label>
+                  <Input
+                    id="form-role"
+                    placeholder="e.g. Full Stack Intern"
+                    value={formRole}
+                    onChange={(e) => setFormRole(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="form-company">Company name (optional)</Label>
+                  <Input
+                    id="form-company"
+                    placeholder="e.g. Nimbus Labs"
+                    value={formCompany}
+                    onChange={(e) => setFormCompany(e.target.value)}
+                  />
+                </div>
               </div>
-              <Textarea
-                id="form-raw-jd"
-                className="min-h-[110px] text-xs"
-                placeholder="Paste the full job description or WhatsApp/LinkedIn post here — AI will pull out role, company, Google Form link, key skills, stipend/salary & deadline."
-                value={formRawJd}
-                onChange={(e) => setFormRawJd(e.target.value)}
-              />
 
               {(formShortJd || formKeySkills.length > 0) && (
-                <div className="space-y-2 pt-2 border-t border-border">
+                <div className="space-y-2">
                   <Label htmlFor="form-short-jd" className="text-xs font-medium text-primary">
-                    Short JD (saved with this application &amp; shared to Groups)
+                    Short JD
                   </Label>
                   {formKeySkills.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
@@ -818,52 +876,54 @@ export function NewApplicationPage() {
                   )}
                   <Textarea
                     id="form-short-jd"
-                    className="min-h-[90px] text-xs"
+                    className="min-h-[84px] text-xs"
                     value={formShortJd}
                     onChange={(e) => setFormShortJd(e.target.value)}
-                    placeholder="Concise summary of the role..."
                   />
                 </div>
               )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="form-notes">Personal notes (optional)</Label>
+                <Input
+                  id="form-notes"
+                  placeholder="Referral details or reminders..."
+                  value={formNotes}
+                  onChange={(e) => setFormNotes(e.target.value)}
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-2.5 pt-1">
+                <Button
+                  size="sm"
+                  disabled={savingForm}
+                  onClick={() => handleLogForm('open')}
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open Form &amp; Track
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={savingForm}
+                  onClick={() => handleLogForm('applied')}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  I already applied
+                </Button>
+                {formRawJd.trim().length >= 20 && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={extractingShortJd}
+                    onClick={handleExtractShortJd}
+                  >
+                    Re-extract Short JD
+                  </Button>
+                )}
+              </div>
             </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="form-notes">Personal notes (optional)</Label>
-              <Textarea
-                id="form-notes"
-                className="min-h-[72px]"
-                placeholder="Referral details, answers submitted, or follow-up reminders..."
-                value={formNotes}
-                onChange={(e) => setFormNotes(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
-            Note: Google blocks external apps from detecting Form submissions automatically. Open
-            the form, submit it, then click <strong>I submitted this form</strong> on the next
-            screen (or click <strong>Record as Applied</strong> if you already submitted it).
-          </p>
-
-          <div className="flex flex-wrap gap-3">
-            <Button
-              size="lg"
-              disabled={savingForm}
-              onClick={() => handleLogForm('open')}
-            >
-              <ExternalLink className="h-4 w-4" />
-              {savingForm ? 'Saving...' : 'Open Form & Track'}
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              disabled={savingForm}
-              onClick={() => handleLogForm('applied')}
-            >
-              <CheckCircle2 className="h-4 w-4" />
-              I already applied (Record)
-            </Button>
-          </div>
+          </details>
         </Card>
       ) : (
         /* Optional Bulk Queue Module (Section 13) */
