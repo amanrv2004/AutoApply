@@ -30,6 +30,7 @@ export function createApp() {
   const allowedOrigins = [
     ...new Set([
       ...envOrigins,
+      'https://aiautoapply.vercel.app',
       'https://frontend-eight-ruby-44.vercel.app',
       'http://localhost:5173',
       'http://127.0.0.1:5173',
