@@ -11,12 +11,14 @@ import {
   MailOpen,
   ExternalLink,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import { gmailApi, inboxApi } from '@/services/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge, Skeleton } from '@/components/ui/badge';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { extractApiError, formatDateTime, isValidEmailClient } from '@/utils';
 import type { HrMessageItem } from '@/types';
 
@@ -41,6 +43,10 @@ export function HrRepliesSection({
   const [search, setSearch] = useState('');
   const [filterEmail, setFilterEmail] = useState('');
   const [selectedMsg, setSelectedMsg] = useState<HrMessageItem | null>(null);
+  const [emailToRemove, setEmailToRemove] = useState<string | null>(null);
+  const [removingEmail, setRemovingEmail] = useState(false);
+  const [msgToDelete, setMsgToDelete] = useState<HrMessageItem | null>(null);
+  const [deletingMsg, setDeletingMsg] = useState(false);
   const autoSyncedRef = useRef(false);
 
   const { data, isLoading, refetch } = useQuery({
@@ -78,15 +84,37 @@ export function HrRepliesSection({
     }
   };
 
-  const handleRemoveTracked = async (email: string) => {
+  const handleRemoveTracked = async () => {
+    if (!emailToRemove) return;
+    setRemovingEmail(true);
     try {
-      const res = await inboxApi.removeTrackedEmail(email);
+      const res = await inboxApi.removeTrackedEmail(emailToRemove);
       toast.success(res.message);
-      if (filterEmail === email) setFilterEmail('');
+      if (filterEmail === emailToRemove) setFilterEmail('');
+      setEmailToRemove(null);
       await refetch();
       queryClient.invalidateQueries({ queryKey: ['inbox'] });
     } catch (err) {
       toast.error(extractApiError(err).message);
+    } finally {
+      setRemovingEmail(false);
+    }
+  };
+
+  const handleDeleteMessage = async () => {
+    if (!msgToDelete) return;
+    setDeletingMsg(true);
+    try {
+      const res = await inboxApi.deleteMessage(msgToDelete._id);
+      toast.success(res.message);
+      if (selectedMsg?._id === msgToDelete._id) setSelectedMsg(null);
+      setMsgToDelete(null);
+      await refetch();
+      queryClient.invalidateQueries({ queryKey: ['inbox'] });
+    } catch (err) {
+      toast.error(extractApiError(err, 'Could not delete reply.').message);
+    } finally {
+      setDeletingMsg(false);
     }
   };
 
@@ -260,7 +288,7 @@ export function HrRepliesSection({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleRemoveTracked(t.email)}
+                    onClick={() => setEmailToRemove(t.email)}
                     className="text-muted-foreground hover:text-destructive"
                     aria-label={`Remove ${t.email}`}
                   >
@@ -347,9 +375,29 @@ export function HrRepliesSection({
                       </div>
                       <p className="truncate text-xs text-muted-foreground">{msg.fromEmail}</p>
                     </div>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {formatDateTime(msg.receivedAt)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">
+                        {formatDateTime(msg.receivedAt)}
+                      </span>
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        title="Delete reply"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMsgToDelete(msg);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.stopPropagation();
+                            setMsgToDelete(msg);
+                          }
+                        }}
+                        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-destructive"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
                   </div>
                   <p className="mt-1.5 truncate text-xs font-medium text-foreground">
                     {msg.subject}
@@ -401,6 +449,15 @@ export function HrRepliesSection({
                       View application <ExternalLink className="h-3 w-3" />
                     </Button>
                   )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive hover:text-destructive"
+                    title="Delete reply"
+                    onClick={() => setMsgToDelete(selectedMsg)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                   {compact && (
                     <Button
                       size="sm"
@@ -428,6 +485,28 @@ export function HrRepliesSection({
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(msgToDelete)}
+        title="Delete this HR reply?"
+        description={`Remove "${msgToDelete?.subject || 'this message'}" from AutoApply AI? Your original email stays safe in Gmail.`}
+        confirmLabel={deletingMsg ? 'Deleting...' : 'Delete reply'}
+        destructive
+        loading={deletingMsg}
+        onConfirm={handleDeleteMessage}
+        onCancel={() => setMsgToDelete(null)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(emailToRemove)}
+        title="Stop tracking this email?"
+        description={`Are you sure you want to remove ${emailToRemove} from your tracked HR email list?`}
+        confirmLabel={removingEmail ? 'Removing...' : 'Remove email'}
+        destructive
+        loading={removingEmail}
+        onConfirm={handleRemoveTracked}
+        onCancel={() => setEmailToRemove(null)}
+      />
     </Card>
   );
 }

@@ -92,6 +92,28 @@ export async function markMessageRead(req, res) {
   res.json({ message: msg });
 }
 
+export async function deleteInboxMessage(req, res) {
+  const deleted = await HrMessage.findOneAndDelete({
+    _id: req.params.id,
+    userId: req.userId,
+  });
+  if (!deleted) throw notFound('Message not found.');
+
+  await logAudit({
+    userId: req.userId,
+    action: 'inbox.message_delete',
+    resourceType: 'HrMessage',
+    resourceId: deleted._id,
+    status: 'success',
+    req,
+  });
+
+  res.json({
+    success: true,
+    message: 'Reply removed from AutoApply AI.',
+  });
+}
+
 export async function getTrackedEmails(req, res) {
   const [user, apps] = await Promise.all([
     User.findById(req.userId).select('trackedEmails'),

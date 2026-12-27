@@ -470,6 +470,8 @@ export const inboxApi = {
       .then((r) => r.data),
   markRead: (id: string, isRead = true) =>
     api.put<{ message: HrMessageItem }>(`/inbox/${id}/read`, { isRead }).then((r) => r.data),
+  deleteMessage: (id: string) =>
+    api.delete<{ success: boolean; message: string }>(`/inbox/${id}`).then((r) => r.data),
   addTrackedEmail: (payload: { email: string; label?: string }) =>
     api
       .post<{

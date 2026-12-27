@@ -17,6 +17,8 @@ import {
   Loader2,
   CheckCircle2,
   MessageSquare,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { applicationApi, groupsApi, resumeApi } from '@/services/api';
 import { GroupChatPanel } from '@/components/GroupChatPanel';
@@ -69,6 +71,7 @@ export function GroupsPage() {
   const [deleteGroupOpen, setDeleteGroupOpen] = useState(false);
   const [memberToRemove, setMemberToRemove] = useState<{ email: string; name: string } | null>(null);
   const [removingMember, setRemovingMember] = useState(false);
+  const [showMembersPanel, setShowMembersPanel] = useState(true);
 
   const { data: groupsData, isLoading: loadingGroups } = useQuery({
     queryKey: ['groups'],
@@ -385,6 +388,19 @@ export function GroupsPage() {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowMembersPanel((prev) => !prev)}
+                    >
+                      <Users className="h-4 w-4" />
+                      {showMembersPanel ? 'Hide members' : 'Members & invite'}
+                      {showMembersPanel ? (
+                        <ChevronUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" />
+                      )}
+                    </Button>
                     <Button onClick={() => setShareOpen(true)}>
                       <Share2 className="h-4 w-4" />
                       Share job
@@ -402,7 +418,8 @@ export function GroupsPage() {
                   </div>
                 </div>
 
-                {/* Add friend by email + member list */}
+                {/* Collapsible Add friend by email + member list */}
+                {showMembersPanel && (
                 <div className="border-t border-border pt-4 space-y-3">
                   <form onSubmit={handleAddFriend} className="flex flex-col gap-2 sm:flex-row sm:max-w-lg">
                     <Input
@@ -447,6 +464,7 @@ export function GroupsPage() {
                     ))}
                   </div>
                 </div>
+                )}
               </Card>
 
               {/* Main View Toggle: Shared jobs | Group chat */}
