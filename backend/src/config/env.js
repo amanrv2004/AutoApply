@@ -11,18 +11,22 @@ dotenv.config({ path: path.resolve(backendRoot, '.env') });
 export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 5001),
-  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
-  backendUrl: process.env.BACKEND_URL || 'http://localhost:5001',
-  mongodbUri: process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/autoapply_ai',
-  jwtSecret: process.env.JWT_SECRET || '',
-  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  tokenEncryptionKey: process.env.TOKEN_ENCRYPTION_KEY || '',
-  geminiApiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
-  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
-  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
-  googleRedirectUri:
-    process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5001/api/gmail/callback',
+  frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:5173').trim().replace(/\/+$/, ''),
+  backendUrl: (process.env.BACKEND_URL || 'http://localhost:5001').trim().replace(/\/+$/, ''),
+  mongodbUri: (process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/autoapply_ai').trim(),
+  jwtSecret: (process.env.JWT_SECRET || '').trim(),
+  jwtExpiresIn: (process.env.JWT_EXPIRES_IN || '7d').trim(),
+  tokenEncryptionKey: (process.env.TOKEN_ENCRYPTION_KEY || '').trim(),
+  geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
+  geminiModel: (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim(),
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  googleClientSecret: (process.env.GOOGLE_CLIENT_SECRET || '').trim(),
+  googleRedirectUri: (
+    process.env.GOOGLE_REDIRECT_URI ||
+    (process.env.VERCEL && process.env.BACKEND_URL
+      ? `${process.env.BACKEND_URL.trim().replace(/\/+$/, '')}/api/gmail/callback`
+      : 'http://localhost:5001/api/gmail/callback')
+  ).trim(),
   uploadDir: process.env.VERCEL
     ? path.join(os.tmpdir(), 'autoapply-uploads')
     : path.resolve(backendRoot, process.env.UPLOAD_DIR || './uploads'),
