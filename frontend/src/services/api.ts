@@ -209,6 +209,7 @@ export const jobApi = {
         } | null;
         aiStatus: string;
         aiWarning: string | null;
+        imageAnalysisMethod?: string;
       }>('/jobs/analyze', { jobId })
       .then((r) => r.data),
   get: (id: string) => api.get<{ job: JobItem }>(`/jobs/${id}`).then((r) => r.data),
@@ -381,6 +382,68 @@ export const applicationApi = {
         };
       }>('/applications/form/summarize', { jdText })
       .then((r) => r.data),
+  summarizeFormImage: (files: File[], jdText?: string) => {
+    const form = new FormData();
+    files.forEach((f) => form.append('files', f));
+    if (jdText) form.append('jdText', jdText);
+    return api
+      .post<{
+        summary: {
+          companyName: string;
+          jobTitle: string;
+          shortSummary: string;
+          keySkills: string[];
+          location: string;
+          experience: string;
+          salary: string;
+          deadline: string;
+          portalUrl: string;
+          shortJdText: string;
+        };
+        imageAnalysisMethod?: string;
+      }>('/applications/form/summarize-image', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data);
+  },
+  updateSkills: async (
+    id: string,
+    payload: {
+      action: 'add' | 'add_all_missing' | 'remove';
+      skills?: string[];
+      saveToResume?: boolean;
+    }
+  ) => {
+    const data = await api
+      .post<{
+        application: ApplicationItem;
+        updatedResume?: {
+          id: string;
+          extractedProfile: ResumeItem['extractedProfile'];
+          isParsedByAI: boolean;
+        } | null;
+        updatedUserSkills?: string[] | null;
+        savedToResume?: boolean;
+      }>(`/applications/${id}/skills`, payload)
+      .then((r) => r.data);
+    if (data.updatedResume) {
+      const existing = await getCachedResumeList();
+      if (existing) {
+        await setCachedResumeList(
+          existing.map((r) =>
+            r.id === data.updatedResume!.id
+              ? {
+                  ...r,
+                  extractedProfile: data.updatedResume!.extractedProfile,
+                  isParsedByAI: data.updatedResume!.isParsedByAI,
+                }
+              : r
+          )
+        );
+      }
+    }
+    return data;
+  },
   logForm: (payload: {
     portalUrl: string;
     jobTitle: string;

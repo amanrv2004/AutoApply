@@ -555,7 +555,11 @@ export async function applyToSharedJob(req, res) {
   const hasFullJd = Boolean(shared.jobDescription && shared.jobDescription.trim().length >= 60);
 
   if (hasFullJd && isGeminiConfigured()) {
-    const analysis = await runMatchingPipeline({ job, resume });
+    const analysis = await runMatchingPipeline({
+      job,
+      resume,
+      extraSkills: Array.isArray(req.user?.skills) ? req.user.skills : [],
+    });
     application = await Application.create({
       userId: req.userId,
       jobId: job._id,
@@ -586,6 +590,9 @@ export async function applyToSharedJob(req, res) {
         ...(resume.extractedProfile?.technicalSkills || []),
         ...(resume.extractedProfile?.programmingLanguages || []),
         ...(resume.extractedProfile?.frameworks || []),
+        ...(resume.extractedProfile?.databases || []),
+        ...(resume.extractedProfile?.tools || []),
+        ...(Array.isArray(req.user?.skills) ? req.user.skills : []),
       ];
       generated = await runEmailGenerationPipeline({
         job: {

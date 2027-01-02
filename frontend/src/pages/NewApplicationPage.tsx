@@ -17,9 +17,68 @@ import { Card } from '@/components/ui/card';
 import { Input, Label, Textarea } from '@/components/ui/input';
 import { SetupNotice } from '@/components/SetupNotice';
 import { extractApiError, formatBytes, isValidEmailClient } from '@/utils';
+import {
+  clearDraftJdImages,
+  getDraftJdImages,
+  isImageFile,
+  moveDraftJdImagesToApplication,
+  saveDraftJdImages,
+} from '@/utils/jdImageCache';
 
 const JD_ACCEPT = '.pdf,.doc,.docx,.txt,.png,.jpg,.jpeg,.webp';
+const IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp';
 const RESUME_ACCEPT = '.pdf,.docx';
+
+function FilePreviewItem({
+  file,
+  onRemove,
+}: {
+  file: File;
+  onRemove: () => void;
+}) {
+  const isImg = file.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(file.name);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isImg) return;
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file, isImg]);
+
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/60 px-2.5 py-2 text-xs">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {isImg && previewUrl ? (
+          <img
+            src={previewUrl}
+            alt={file.name}
+            className="h-9 w-9 shrink-0 rounded-md border border-border object-cover"
+          />
+        ) : isImg ? (
+          <ImageIcon className="h-4 w-4 shrink-0 text-primary" />
+        ) : (
+          <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+        )}
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">{file.name}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {formatBytes(file.size)}
+            {isImg ? ' · Saved in browser · AI Vision ready' : ''}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={onRemove}
+        className="shrink-0 p-1 text-muted-foreground hover:text-destructive"
+        aria-label="Remove file"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
 
 export function NewApplicationPage() {
   const navigate = useNavigate();
@@ -30,6 +89,8 @@ export function NewApplicationPage() {
   const [formRole, setFormRole] = useState('');
   const [formCompany, setFormCompany] = useState('');
   const [formRawJd, setFormRawJd] = useState('');
+  const [formImages, setFormImages] = useState<File[]>([]);
+  const [formImgDragActive, setFormImgDragActive] = useState(false);
   const [formShortJd, setFormShortJd] = useState('');
   const [formKeySkills, setFormKeySkills] = useState<string[]>([]);
   const [extractingShortJd, setExtractingShortJd] = useState(false);
@@ -58,7 +119,36 @@ export function NewApplicationPage() {
   const [bulkSubmitting, setBulkSubmitting] = useState(false);
 
   const jdInputRef = useRef<HTMLInputElement>(null);
+  const formImgInputRef = useRef<HTMLInputElement>(null);
   const resumeInputRef = useRef<HTMLInputElement>(null);
+  const draftsHydratedRef = useRef(false);
+
+  // Restore any draft JD images previously saved in browser IndexedDB
+  useEffect(() => {
+    let active = true;
+    Promise.all([getDraftJdImages('single'), getDraftJdImages('form')]).then(
+      ([singleImgs, formImgs]) => {
+        if (!active) return;
+        if (singleImgs.length > 0) setJdFiles((prev) => (prev.length === 0 ? singleImgs : prev));
+        if (formImgs.length > 0) setFormImages((prev) => (prev.length === 0 ? formImgs : prev));
+        draftsHydratedRef.current = true;
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist JD image changes directly in browser IndexedDB
+  useEffect(() => {
+    if (!draftsHydratedRef.current) return;
+    saveDraftJdImages('single', jdFiles.filter(isImageFile)).catch(() => {});
+  }, [jdFiles]);
+
+  useEffect(() => {
+    if (!draftsHydratedRef.current) return;
+    saveDraftJdImages('form', formImages.filter(isImageFile)).catch(() => {});
+  }, [formImages]);
 
   const { data: resumeData, refetch: refetchResumes } = useQuery({
     queryKey: ['resumes'],
@@ -80,10 +170,10 @@ export function NewApplicationPage() {
     }
   }, [resumes, selectedResumeId]);
 
-  // Support pasting screenshots directly from clipboard!
+  // Support pasting screenshots directly from clipboard on both Email/JD and Form tabs!
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (mode !== 'single') return;
+      if (mode !== 'single' && mode !== 'form') return;
       const items = e.clipboardData?.items;
       if (!items) return;
       const pastedImages: File[] = [];
@@ -91,18 +181,26 @@ export function NewApplicationPage() {
         if (item.type.startsWith('image/')) {
           const file = item.getAsFile();
           if (file) {
+            const rawExt = (file.type.split('/')[1] || 'png').toLowerCase();
+            const ext = rawExt === 'jpeg' ? 'jpg' : ['png', 'jpg', 'webp'].includes(rawExt) ? rawExt : 'png';
+            const mime = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
             const named = new File(
               [file],
-              `pasted-screenshot-${Date.now()}.${file.type.split('/')[1] || 'png'}`,
-              { type: file.type }
+              `pasted-screenshot-${Date.now()}-${pastedImages.length}.${ext}`,
+              { type: mime }
             );
             pastedImages.push(named);
           }
         }
       }
       if (pastedImages.length > 0) {
-        setJdFiles((prev) => [...prev, ...pastedImages]);
-        toast.success(`Pasted ${pastedImages.length} screenshot(s) into Job Description.`);
+        if (mode === 'form') {
+          setFormImages((prev) => [...prev, ...pastedImages]);
+          toast.success(`Pasted ${pastedImages.length} screenshot(s) for AI image analysis.`);
+        } else {
+          setJdFiles((prev) => [...prev, ...pastedImages]);
+          toast.success(`Pasted ${pastedImages.length} screenshot(s) into Job Description.`);
+        }
       }
     };
     window.addEventListener('paste', onPaste);
@@ -216,8 +314,20 @@ export function NewApplicationPage() {
       }
 
       setProgress(65);
-      setProcessingStep('Analyzing job description with AI...');
+      const hasImages = jdFiles.some(
+        (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)
+      );
+      setProcessingStep(
+        hasImages
+          ? 'Analyzing job description screenshot(s) with Gemini Vision...'
+          : 'Analyzing job description with AI...'
+      );
       const jobAnalysis = await jobApi.analyze(uploadedJob.job.id);
+      if (hasImages && jobAnalysis.imageAnalysisMethod === 'gemini-vision') {
+        toast.success('Image analyzed with Gemini Vision!');
+      } else if (hasImages && jobAnalysis.imageAnalysisMethod === 'ocr+gemini') {
+        toast.info('Image read via OCR and analyzed with AI.');
+      }
       const jdEmail =
         (jobAnalysis.job.hrEmail && isValidEmailClient(jobAnalysis.job.hrEmail)
           ? jobAnalysis.job.hrEmail.trim()
@@ -252,6 +362,11 @@ export function NewApplicationPage() {
       });
 
       setProgress(100);
+      await moveDraftJdImagesToApplication(
+        'single',
+        matchRes.application._id,
+        jdFiles.filter(isImageFile)
+      );
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
       queryClient.invalidateQueries({ queryKey: ['applications'] });
       toast.success('Application analyzed successfully!');
@@ -273,18 +388,25 @@ export function NewApplicationPage() {
 
   const handleExtractAndSaveForm = async () => {
     const raw = formRawJd.trim();
-    if (raw.length < 15) {
-      toast.error('Paste the job post text containing the Google Form link first.');
+    if (formImages.length === 0 && raw.length < 15) {
+      toast.error('Paste the job post text or attach a screenshot containing the job details.');
       return;
     }
     setExtractingShortJd(true);
     setSavingForm(true);
     try {
-      const { summary } = await applicationApi.summarizeFormJd(raw);
+      const { summary, imageAnalysisMethod } =
+        formImages.length > 0
+          ? await applicationApi.summarizeFormImage(formImages, raw)
+          : { ...(await applicationApi.summarizeFormJd(raw)), imageAnalysisMethod: 'text' };
       const detectedUrl = (summary.portalUrl || formUrl).trim();
       const detectedRole = (summary.jobTitle || formRole).trim() || 'Form Application';
       const detectedCompany = (summary.companyName || formCompany).trim();
       const shortText = (summary.shortJdText || summary.shortSummary || '').trim();
+
+      if (formImages.length > 0 && imageAnalysisMethod === 'gemini-vision') {
+        toast.success('Screenshot analyzed with Gemini Vision!');
+      }
 
       if (!detectedUrl) {
         // Fill fields so user can quickly paste just the missing link
@@ -292,7 +414,7 @@ export function NewApplicationPage() {
         setFormKeySkills(summary.keySkills || []);
         if (detectedRole && !formRole.trim()) setFormRole(detectedRole);
         if (detectedCompany && !formCompany.trim()) setFormCompany(detectedCompany);
-        toast.warning('No Google Form link was found in the text. Paste the URL below and save.');
+        toast.warning('No Google Form link was found. Paste the URL below and save.');
         return;
       }
 
@@ -307,6 +429,11 @@ export function NewApplicationPage() {
         resumeId: selectedResumeId || null,
       });
 
+      await moveDraftJdImagesToApplication(
+        'form',
+        res.application._id,
+        formImages.filter(isImageFile)
+      );
       toast.success('Extracted & saved! Open the Google Form, apply, then click "I submitted this form".');
       queryClient.invalidateQueries({ queryKey: ['applications'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
@@ -320,13 +447,16 @@ export function NewApplicationPage() {
   };
 
   const handleExtractShortJd = async () => {
-    if (formRawJd.trim().length < 20) {
-      toast.error('Paste a job description (at least 20 characters) first.');
+    if (formImages.length === 0 && formRawJd.trim().length < 20) {
+      toast.error('Upload/paste a screenshot or paste a job description (20+ characters) first.');
       return;
     }
     setExtractingShortJd(true);
     try {
-      const { summary } = await applicationApi.summarizeFormJd(formRawJd.trim());
+      const { summary } =
+        formImages.length > 0
+          ? await applicationApi.summarizeFormImage(formImages, formRawJd.trim())
+          : await applicationApi.summarizeFormJd(formRawJd.trim());
       setFormShortJd(summary.shortJdText || summary.shortSummary || '');
       setFormKeySkills(summary.keySkills || []);
       if (!formRole.trim() && summary.jobTitle) setFormRole(summary.jobTitle);
@@ -362,6 +492,15 @@ export function NewApplicationPage() {
         markApplied: openAndMarkApplied === 'applied',
         resumeId: selectedResumeId || null,
       });
+      if (openAndMarkApplied === 'applied') {
+        await clearDraftJdImages('form');
+      } else {
+        await moveDraftJdImagesToApplication(
+          'form',
+          res.application._id,
+          formImages.filter(isImageFile)
+        );
+      }
       toast.success(res.message);
       queryClient.invalidateQueries({ queryKey: ['applications'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
@@ -533,29 +672,11 @@ export function NewApplicationPage() {
               {jdFiles.length > 0 && (
                 <div className="mt-3 space-y-2">
                   {jdFiles.map((file, idx) => (
-                    <div
-                      key={`${file.name}-${idx}`}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/60 px-3 py-2 text-xs"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        {file.type.startsWith('image/') ? (
-                          <ImageIcon className="h-4 w-4 shrink-0 text-primary" />
-                        ) : (
-                          <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="truncate font-medium text-foreground">
-                          {file.name}, {formatBytes(file.size)}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setJdFiles((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-muted-foreground hover:text-destructive"
-                        aria-label="Remove file"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                    <FilePreviewItem
+                      key={`${file.name}-${file.lastModified}-${idx}`}
+                      file={file}
+                      onRemove={() => setJdFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    />
                   ))}
                 </div>
               )}
@@ -777,17 +898,92 @@ export function NewApplicationPage() {
             </Label>
             <Textarea
               id="form-raw-jd"
-              className="min-h-[160px] text-sm"
+              className="min-h-[140px] text-sm"
               placeholder="Paste the full job message here (including the forms.gle / docs.google.com/forms link)..."
               value={formRawJd}
               onChange={(e) => setFormRawJd(e.target.value)}
             />
           </div>
 
+          {/* Screenshot upload / paste for Google Form job posts */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold">
+              Or drop / paste job post screenshot(s)
+            </Label>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setFormImgDragActive(true);
+              }}
+              onDragLeave={() => setFormImgDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setFormImgDragActive(false);
+                const dropped = Array.from(e.dataTransfer.files).filter(
+                  (f) => f.type.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(f.name)
+                );
+                if (dropped.length > 0) setFormImages((prev) => [...prev, ...dropped]);
+                else toast.error('Only PNG, JPG, and WEBP screenshots are supported here.');
+              }}
+              className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed px-4 py-4 transition-colors ${
+                formImgDragActive
+                  ? 'border-primary bg-secondary/50'
+                  : 'border-border bg-background/40'
+              }`}
+            >
+              <div className="flex items-center gap-3 text-xs">
+                <ImageIcon className="h-5 w-5 shrink-0 text-primary" />
+                <div>
+                  <p className="font-medium text-foreground">
+                    Upload or Ctrl/Cmd+V paste a screenshot
+                  </p>
+                  <p className="text-muted-foreground">PNG, JPG, WEBP · Analyzed with Gemini Vision</p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => formImgInputRef.current?.click()}
+              >
+                Browse image
+              </Button>
+              <input
+                ref={formImgInputRef}
+                type="file"
+                multiple
+                accept={IMAGE_ACCEPT}
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files) {
+                    setFormImages((prev) => [...prev, ...Array.from(e.target.files!)]);
+                  }
+                  e.target.value = '';
+                }}
+              />
+            </div>
+
+            {formImages.length > 0 && (
+              <div className="space-y-2">
+                {formImages.map((file, idx) => (
+                  <FilePreviewItem
+                    key={`${file.name}-${file.lastModified}-${idx}`}
+                    file={file}
+                    onRemove={() => setFormImages((prev) => prev.filter((_, i) => i !== idx))}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
           <div className="flex flex-wrap items-center gap-3">
             <Button
               size="lg"
-              disabled={extractingShortJd || savingForm || formRawJd.trim().length < 15}
+              disabled={
+                extractingShortJd ||
+                savingForm ||
+                (formImages.length === 0 && formRawJd.trim().length < 15)
+              }
               onClick={handleExtractAndSaveForm}
             >
               {extractingShortJd || savingForm ? (
@@ -900,7 +1096,7 @@ export function NewApplicationPage() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   I already applied
                 </Button>
-                {formRawJd.trim().length >= 20 && (
+                {(formImages.length > 0 || formRawJd.trim().length >= 20) && (
                   <Button
                     size="sm"
                     variant="ghost"

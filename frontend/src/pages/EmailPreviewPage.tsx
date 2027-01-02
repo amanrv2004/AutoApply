@@ -10,6 +10,8 @@ import { Input, Textarea } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { SetupNotice } from '@/components/SetupNotice';
+import { CachedJdImagesCard } from '@/components/CachedJdImagesCard';
+import { deleteCachedJdImagesForApplication } from '@/utils/jdImageCache';
 import { countWords, extractApiError, formatBytes, isValidEmailClient } from '@/utils';
 
 export function EmailPreviewPage() {
@@ -144,7 +146,8 @@ export function EmailPreviewPage() {
         userApproved: true,
       });
       setConfirmSendOpen(false);
-      toast.success(`Email sent via Gmail (ID: ${res.delivery.messageId})`);
+      await deleteCachedJdImagesForApplication(id);
+      toast.success(`Email sent via Gmail (ID: ${res.delivery.messageId}). JD image cleared from browser.`);
       queryClient.invalidateQueries({ queryKey: ['applications'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
       await refetch();
@@ -222,6 +225,7 @@ export function EmailPreviewPage() {
       )}
 
       {/* Single Compose Card matching FFigma.pdf Page 5 */}
+      {!alreadySent && <CachedJdImagesCard applicationId={id} status={preview.emailStatus} />}
       <Card className="overflow-hidden">
         {/* Header Rows: From / To / Subject */}
         <div className="divide-y divide-border px-6">

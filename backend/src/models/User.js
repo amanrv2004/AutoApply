@@ -18,6 +18,7 @@ const userSchema = new mongoose.Schema(
     github: { type: String, default: '', trim: true, maxlength: 300 },
     portfolio: { type: String, default: '', trim: true, maxlength: 300 },
     profileSummary: { type: String, default: '', trim: true, maxlength: 2000 },
+    skills: { type: [String], default: [] },
     trackedEmails: {
       type: [
         {
@@ -53,6 +54,7 @@ userSchema.methods.toSafeObject = function toSafeObject() {
     github: this.github || '',
     portfolio: this.portfolio || '',
     profileSummary: this.profileSummary || '',
+    skills: Array.isArray(this.skills) ? this.skills : [],
     trackedEmails: (this.trackedEmails || []).map((t) => ({
       email: t.email,
       label: t.label || '',

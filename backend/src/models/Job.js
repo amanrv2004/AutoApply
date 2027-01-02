@@ -6,6 +6,7 @@ const sourceFileSchema = new mongoose.Schema(
     mimeType: { type: String, required: true },
     fileSize: { type: Number, required: true },
     storageReference: { type: String, required: true },
+    fileData: { type: Buffer, default: null, select: false },
     fileKind: { type: String, enum: ['document', 'image'], required: true },
     extractedText: { type: String, default: '' },
     extractionMethod: {

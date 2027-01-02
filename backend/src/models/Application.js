@@ -45,6 +45,7 @@ const applicationSchema = new mongoose.Schema(
     matchedSkills: { type: [String], default: [] },
     partialSkills: { type: [String], default: [] },
     missingSkills: { type: [String], default: [] },
+    addedSkills: { type: [String], default: [] },
     relevantExperience: { type: [String], default: [] },
     educationMatchSummary: { type: String, default: '' },
     candidateStrengths: { type: [String], default: [] },

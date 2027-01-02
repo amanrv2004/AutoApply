@@ -94,3 +94,13 @@ export const uploadRecruiterImages = multer({
     'recruiter screenshot (PNG, JPG, WEBP only)'
   ),
 });
+
+export const uploadFormImages = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: maxBytes, files: 5 },
+  fileFilter: createFileFilter(
+    ALLOWED_IMAGE_EXTENSIONS,
+    ALLOWED_IMAGE_MIMES,
+    'job post screenshot (PNG, JPG, WEBP only)'
+  ),
+});

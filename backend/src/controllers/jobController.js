@@ -1,3 +1,4 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Job, Recruiter } from '../models/index.js';
 import { env } from '../config/env.js';
@@ -67,12 +68,25 @@ export async function uploadJob(req, res) {
         'INVALID_FILE_CONTENT'
       );
     }
+    const isImage =
+      check.detectedType === 'image' || isImageMime(file.mimetype, file.originalname);
+    // Persist file bytes in MongoDB (up to 8 MB) so /jobs/analyze works reliably
+    // across serverless invocations (e.g. Vercel) where /tmp is ephemeral.
+    let fileData = null;
+    if (file.size <= 8 * 1024 * 1024) {
+      try {
+        fileData = await fs.readFile(file.path);
+      } catch {
+        fileData = null;
+      }
+    }
     sourceFiles.push({
       originalFilename: file.originalname,
-      mimeType: file.mimetype,
+      mimeType: check.detectedMimeType || file.mimetype,
       fileSize: file.size,
       storageReference: path.basename(file.filename),
-      fileKind: isImageMime(file.mimetype, file.originalname) ? 'image' : 'document',
+      fileData,
+      fileKind: isImage ? 'image' : 'document',
       extractionMethod: 'pending',
     });
   }
@@ -101,7 +115,9 @@ export async function analyzeJob(req, res) {
   const { jobId } = req.body || {};
   if (!jobId) throw badRequest('jobId is required.', 'JOB_ID_REQUIRED');
 
-  const job = await Job.findOne({ _id: jobId, userId: req.userId });
+  const job = await Job.findOne({ _id: jobId, userId: req.userId }).select(
+    '+sourceFiles.fileData'
+  );
   if (!job) throw notFound('Job not found.');
 
   const result = await runJobExtractionPipeline(job);
@@ -157,6 +173,7 @@ export async function analyzeJob(req, res) {
       : null,
     aiStatus: result.aiStatus,
     aiWarning: result.aiWarning,
+    imageAnalysisMethod: result.imageAnalysisMethod,
   });
 }
 

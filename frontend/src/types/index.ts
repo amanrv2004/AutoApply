@@ -7,6 +7,7 @@ export interface UserProfile {
   github: string;
   portfolio: string;
   profileSummary: string;
+  skills?: string[];
   preferences?: {
     defaultTone: 'professional' | 'enthusiastic' | 'concise';
     theme: 'light' | 'dark' | 'system';
@@ -153,6 +154,7 @@ export interface ApplicationItem {
   matchedSkills: string[];
   partialSkills: string[];
   missingSkills: string[];
+  addedSkills?: string[];
   relevantExperience: string[];
   educationMatchSummary?: string;
   candidateStrengths: string[];

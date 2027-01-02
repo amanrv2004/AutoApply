@@ -175,6 +175,19 @@ export async function updateProfile(req, res) {
   if (req.body.github !== undefined) updates.github = req.body.github ? sanitizeUrl(req.body.github) || req.body.github : '';
   if (req.body.portfolio !== undefined) updates.portfolio = req.body.portfolio ? sanitizeUrl(req.body.portfolio) || req.body.portfolio : '';
   if (req.body.profileSummary !== undefined) updates.profileSummary = req.body.profileSummary;
+  if (Array.isArray(req.body.skills)) {
+    const seen = new Set();
+    const cleaned = [];
+    for (const raw of req.body.skills) {
+      const s = String(raw || '').trim();
+      if (!s) continue;
+      const key = s.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      cleaned.push(s.slice(0, 80));
+    }
+    updates.skills = cleaned.slice(0, 200);
+  }
 
   if (req.body.preferences) {
     if (req.body.preferences.defaultTone) {

@@ -26,6 +26,7 @@ export const updateProfileSchema = z.object({
   github: z.string().trim().max(300).optional(),
   portfolio: z.string().trim().max(300).optional(),
   profileSummary: z.string().trim().max(2000).optional(),
+  skills: z.array(z.string().trim().min(1).max(80)).max(200).optional(),
   preferences: z
     .object({
       defaultTone: z.enum(['professional', 'enthusiastic', 'concise']).optional(),
@@ -156,6 +157,12 @@ export const updateApplicationStatusSchema = z.object({
     ])
     .optional(),
   notes: z.string().max(4000).optional(),
+});
+
+export const updateApplicationSkillsSchema = z.object({
+  action: z.enum(['add', 'add_all_missing', 'remove']).default('add'),
+  skills: z.array(z.string().trim().min(1).max(80)).max(50).optional(),
+  saveToResume: z.boolean().optional(),
 });
 
 export const templateSchema = z.object({

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, Share2, ExternalLink, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, Share2, ExternalLink, CheckCircle2, Plus, X } from 'lucide-react';
 import { applicationApi, groupsApi } from '@/services/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -12,6 +12,11 @@ import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { extractApiError, formatDateTime } from '@/utils';
 import { HrRepliesSection } from '@/components/HrRepliesSection';
+import { CachedJdImagesCard } from '@/components/CachedJdImagesCard';
+import {
+  APPLIED_STATUSES,
+  deleteCachedJdImagesForApplication,
+} from '@/utils/jdImageCache';
 
 export function ApplicationDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,6 +28,7 @@ export function ApplicationDetailPage() {
   const [targetGroupId, setTargetGroupId] = useState('');
   const [shareNote, setShareNote] = useState('');
   const [sharing, setSharing] = useState(false);
+  const [updatingSkills, setUpdatingSkills] = useState(false);
 
   const { data: groupsData } = useQuery({
     queryKey: ['groups'],
@@ -76,7 +82,14 @@ export function ApplicationDetailPage() {
     if (!app) return;
     try {
       await applicationApi.updateStatus(app._id, { emailStatus: status });
-      toast.success(`Status updated to ${status}`);
+      if (APPLIED_STATUSES.has(status)) {
+        await deleteCachedJdImagesForApplication(app._id);
+      }
+      toast.success(
+        APPLIED_STATUSES.has(status)
+          ? `Status updated to ${status}. JD image cleared from browser.`
+          : `Status updated to ${status}`
+      );
       await refetch();
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
       queryClient.invalidateQueries({ queryKey: ['applications'] });
@@ -95,6 +108,29 @@ export function ApplicationDetailPage() {
       toast.error(extractApiError(err).message);
     } finally {
       setSavingNotes(false);
+    }
+  };
+
+  const handleToggleSkill = async (action: 'add' | 'remove', skill: string) => {
+    if (!app || updatingSkills) return;
+    setUpdatingSkills(true);
+    try {
+      const res = await applicationApi.updateSkills(app._id, {
+        action,
+        skills: [skill],
+      });
+      queryClient.setQueryData(['application', app._id], (prev: any) =>
+        prev ? { ...prev, application: res.application } : prev
+      );
+      toast.success(
+        action === 'add'
+          ? `Added "${skill}" to this application.`
+          : `Removed "${skill}" from added skills.`
+      );
+    } catch (err) {
+      toast.error(extractApiError(err, 'Failed to update skills.').message);
+    } finally {
+      setUpdatingSkills(false);
     }
   };
 
@@ -158,6 +194,7 @@ export function ApplicationDetailPage() {
       </div>
 
       {/* Prominent confirmation bar for Google Form / Portal applications */}
+      <CachedJdImagesCard applicationId={app._id} status={app.emailStatus} />
       {app.applicationChannel === 'form' && app.emailStatus === 'Form Pending' && (
         <Card className="flex flex-wrap items-center justify-between gap-4 border-amber-200 bg-amber-50/70 p-5 dark:border-amber-900/60 dark:bg-amber-950/30">
           <div>
@@ -233,18 +270,54 @@ export function ApplicationDetailPage() {
 
         <div className="space-y-5">
           <Card className="p-5 space-y-3">
-            <h3 className="text-sm font-semibold">Skills snapshot</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold">Skills snapshot</h3>
+              {app.missingSkills?.length > 0 && (
+                <span className="text-[11px] text-muted-foreground">Click red to add</span>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
-              {app.matchedSkills?.map((s) => (
-                <Badge key={s} variant="success">
-                  {s}
-                </Badge>
-              ))}
+              {app.matchedSkills?.map((s) => {
+                const isAdded = (app.addedSkills || []).some(
+                  (a) => a.toLowerCase() === s.toLowerCase()
+                );
+                return (
+                  <Badge
+                    key={s}
+                    variant="success"
+                    className={isAdded ? 'gap-1 pr-1.5' : undefined}
+                  >
+                    <span>{s}</span>
+                    {isAdded && (
+                      <button
+                        type="button"
+                        disabled={updatingSkills}
+                        onClick={() => handleToggleSkill('remove', s)}
+                        className="rounded-full p-0.5 hover:bg-emerald-700/20"
+                        aria-label={`Remove ${s}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </Badge>
+                );
+              })}
               {app.missingSkills?.map((s) => (
-                <Badge key={s} variant="destructive">
-                  {s}
-                </Badge>
+                <button
+                  key={s}
+                  type="button"
+                  disabled={updatingSkills}
+                  onClick={() => handleToggleSkill('add', s)}
+                  className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-200 disabled:opacity-60 dark:bg-red-950/60 dark:text-red-300 dark:hover:bg-red-900/60"
+                  title={`Add missing skill "${s}"`}
+                >
+                  <span>{s}</span>
+                  <Plus className="h-3 w-3" />
+                </button>
               ))}
+              {!app.matchedSkills?.length && !app.missingSkills?.length && (
+                <span className="text-xs text-muted-foreground">No skills recorded yet.</span>
+              )}
             </div>
           </Card>
 

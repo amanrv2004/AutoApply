@@ -69,7 +69,11 @@ export async function queueBulkApplications(req, res) {
 
     if (isGeminiConfigured() && jobDescription.length > 20) {
       try {
-        const analysis = await runMatchingPipeline({ job, resume });
+        const analysis = await runMatchingPipeline({
+          job,
+          resume,
+          extraSkills: Array.isArray(req.user?.skills) ? req.user.skills : [],
+        });
         app.matchScore = analysis.matchScore;
         app.scoreBreakdown = analysis.scoreBreakdown;
         app.matchedSkills = analysis.matchingSkills;

@@ -42,7 +42,7 @@ export async function extractRecruiter(req, res) {
     }
     metaList.push({
       filePath: resolveSafeStoragePath(path.basename(file.filename), env.uploadDir),
-      mimeType: file.mimetype,
+      mimeType: check.detectedMimeType || file.mimetype,
       originalFilename: file.originalname,
       storageReference: path.basename(file.filename),
     });

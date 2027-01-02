@@ -21,15 +21,87 @@ export const ALLOWED_JD_MIMES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'text/plain',
   'image/png',
+  'image/x-png',
   'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
   'image/webp',
 ]);
 
-export const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+export const ALLOWED_IMAGE_MIMES = new Set([
+  'image/png',
+  'image/x-png',
+  'image/jpeg',
+  'image/jpg',
+  'image/pjpeg',
+  'image/webp',
+]);
 export const ALLOWED_RESUME_MIMES = new Set([
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
+
+export function normalizeImageMimeType(mimeType = '', fileName = '') {
+  const m = String(mimeType || '').trim().toLowerCase();
+  if (m === 'image/png' || m === 'image/x-png') return 'image/png';
+  if (m === 'image/jpeg' || m === 'image/jpg' || m === 'image/pjpeg') return 'image/jpeg';
+  if (m === 'image/webp') return 'image/webp';
+  const ext = path.extname(fileName || '').toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.webp') return 'image/webp';
+  return m || 'image/png';
+}
+
+export function detectImageMimeFromBuffer(buffer, fallbackMime = '', fileName = '') {
+  if (buffer && buffer.length >= 12) {
+    if (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    ) {
+      return 'image/png';
+    }
+    if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+      return 'image/jpeg';
+    }
+    const riff = buffer.subarray(0, 4).toString('ascii') === 'RIFF';
+    const webp = buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+    if (riff && webp) {
+      return 'image/webp';
+    }
+  }
+  return normalizeImageMimeType(fallbackMime, fileName);
+}
+
+export function validateImageBuffer(buffer, originalName = '', mimeType = '') {
+  if (!buffer || buffer.length === 0) {
+    return { valid: false, reason: 'Image file is empty.' };
+  }
+  if (buffer.length < 12) {
+    return { valid: false, reason: 'Image file is too small or corrupted.' };
+  }
+  const isPng =
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47;
+  const isJpeg = buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  const isWebp =
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+
+  if (isPng) return { valid: true, detectedType: 'image', detectedMimeType: 'image/png' };
+  if (isJpeg) return { valid: true, detectedType: 'image', detectedMimeType: 'image/jpeg' };
+  if (isWebp) return { valid: true, detectedType: 'image', detectedMimeType: 'image/webp' };
+
+  const ext = path.extname(originalName || '').toLowerCase();
+  return {
+    valid: false,
+    reason: `Invalid image file content for ${originalName || mimeType || ext}. Upload a real PNG, JPG, or WEBP image.`,
+  };
+}
 
 export function validateFileBuffer(buffer, originalName, mimeType) {
   if (!buffer || buffer.length === 0) {
@@ -109,30 +181,34 @@ export async function validateFileContent(filePath, originalName, mimeType) {
         : { valid: false, reason: 'Invalid DOC file signature.' };
     }
 
-    if (ext === '.png' || mimeType === 'image/png') {
-      const ok =
+    if (
+      ext === '.png' ||
+      ext === '.jpg' ||
+      ext === '.jpeg' ||
+      ext === '.webp' ||
+      ALLOWED_IMAGE_MIMES.has(String(mimeType || '').toLowerCase())
+    ) {
+      const isPng =
         header[0] === 0x89 &&
         header[1] === 0x50 &&
         header[2] === 0x4e &&
         header[3] === 0x47;
-      return ok
-        ? { valid: true, detectedType: 'image' }
-        : { valid: false, reason: 'Invalid PNG image signature.' };
-    }
-
-    if (ext === '.jpg' || ext === '.jpeg' || mimeType === 'image/jpeg') {
-      const ok = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
-      return ok
-        ? { valid: true, detectedType: 'image' }
-        : { valid: false, reason: 'Invalid JPEG image signature.' };
-    }
-
-    if (ext === '.webp' || mimeType === 'image/webp') {
+      if (isPng) {
+        return { valid: true, detectedType: 'image', detectedMimeType: 'image/png' };
+      }
+      const isJpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+      if (isJpeg) {
+        return { valid: true, detectedType: 'image', detectedMimeType: 'image/jpeg' };
+      }
       const riff = header.subarray(0, 4).toString('ascii') === 'RIFF';
       const webp = header.subarray(8, 12).toString('ascii') === 'WEBP';
-      return riff && webp
-        ? { valid: true, detectedType: 'image' }
-        : { valid: false, reason: 'Invalid WEBP image signature.' };
+      if (riff && webp) {
+        return { valid: true, detectedType: 'image', detectedMimeType: 'image/webp' };
+      }
+      return {
+        valid: false,
+        reason: 'Invalid image file signature. Only real PNG, JPEG, and WEBP images are supported.',
+      };
     }
 
     if (ext === '.txt' || mimeType === 'text/plain') {

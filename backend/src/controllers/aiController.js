@@ -111,7 +111,11 @@ export async function matchJob(req, res) {
     }
   }
 
-  const analysis = await runMatchingPipeline({ job, resume });
+  const analysis = await runMatchingPipeline({
+    job,
+    resume,
+    extraSkills: Array.isArray(req.user?.skills) ? req.user.skills : [],
+  });
 
   const fields = {
     userId: req.userId,
@@ -291,6 +295,9 @@ export async function quickRoleApplication(req, res) {
     ...(resume.extractedProfile?.technicalSkills || []),
     ...(resume.extractedProfile?.programmingLanguages || []),
     ...(resume.extractedProfile?.frameworks || []),
+    ...(resume.extractedProfile?.databases || []),
+    ...(resume.extractedProfile?.tools || []),
+    ...(Array.isArray(req.user?.skills) ? req.user.skills : []),
   ];
 
   const generated = await runEmailGenerationPipeline({

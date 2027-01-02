@@ -2,22 +2,29 @@ import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, ExternalLink, Loader2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Loader2, Plus, X } from 'lucide-react';
 import { aiApi, applicationApi, jobApi } from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Badge, Skeleton } from '@/components/ui/badge';
 import { Input, Label } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { CachedJdImagesCard } from '@/components/CachedJdImagesCard';
+import { deleteCachedJdImagesForApplication } from '@/utils/jdImageCache';
 import { extractApiError } from '@/utils';
 
 export function AnalysisPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user, setUser } = useAuth();
 
   const [editOpen, setEditOpen] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [updatingSkills, setUpdatingSkills] = useState(false);
+  const [customSkill, setCustomSkill] = useState('');
+  const [saveToResume, setSaveToResume] = useState(false);
   const [form, setForm] = useState({
     companyName: '',
     jobTitle: '',
@@ -96,6 +103,59 @@ export function AnalysisPage() {
     } catch (err) {
       toast.error(extractApiError(err).message);
     }
+  };
+
+  const handleUpdateSkills = async (
+    action: 'add' | 'add_all_missing' | 'remove',
+    skills?: string[]
+  ) => {
+    if (!app || updatingSkills) return;
+    setUpdatingSkills(true);
+    try {
+      const res = await applicationApi.updateSkills(app._id, {
+        action,
+        skills,
+        saveToResume: action === 'remove' ? false : saveToResume,
+      });
+      queryClient.setQueryData(['application', app._id], (prev: any) =>
+        prev ? { ...prev, application: res.application } : prev
+      );
+      if (res.savedToResume) {
+        queryClient.invalidateQueries({ queryKey: ['resumes'] });
+      }
+      if (res.updatedUserSkills && user) {
+        setUser({ ...user, skills: res.updatedUserSkills });
+      }
+      queryClient.invalidateQueries({ queryKey: ['applications'] });
+      if (action === 'add_all_missing') {
+        toast.success(
+          res.savedToResume
+            ? 'All missing skills added and saved to your profile & resume.'
+            : 'All missing skills added to this application.'
+        );
+      } else if (action === 'add') {
+        const label = skills?.join(', ') || 'Skill';
+        toast.success(
+          res.savedToResume
+            ? `Added "${label}" and saved to your profile & resume.`
+            : `Added "${label}" to this application.`
+        );
+        setCustomSkill('');
+      } else {
+        toast.success(`Removed "${skills?.join(', ') || 'skill'}" from added skills.`);
+      }
+    } catch (err) {
+      toast.error(extractApiError(err, 'Failed to update skills.').message);
+    } finally {
+      setUpdatingSkills(false);
+    }
+  };
+
+  const handleAddCustomSkill = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = customSkill.trim();
+    if (!trimmed) return;
+    handleUpdateSkills('add', [trimmed]);
   };
 
   const handleGenerateEmail = async () => {
@@ -186,7 +246,8 @@ export function AnalysisPage() {
                           await applicationApi.updateStatus(app._id, {
                             emailStatus: 'Applied via Form',
                           });
-                          toast.success('Recorded as Applied via Form!');
+                          await deleteCachedJdImagesForApplication(app._id);
+                          toast.success('Recorded as Applied via Form! JD image cleared from browser.');
                           window.open(url, '_blank', 'noopener,noreferrer');
                           await refetch();
                         } catch (err) {
@@ -234,6 +295,7 @@ export function AnalysisPage() {
       )}
 
       {/* 3-Column Analysis Grid matching FFigma.pdf Page 4 */}
+      <CachedJdImagesCard applicationId={app._id} status={app.emailStatus} />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {/* Card 1: Match score */}
         <Card className="p-6 flex flex-col">
@@ -273,17 +335,45 @@ export function AnalysisPage() {
 
         {/* Card 2: Skills */}
         <Card className="p-6 space-y-4">
-          <h2 className="text-sm font-semibold text-foreground">Skills</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-foreground">Skills</h2>
+            {(app.addedSkills?.length || 0) > 0 && (
+              <span className="text-[11px] font-medium text-primary">
+                +{app.addedSkills!.length} added
+              </span>
+            )}
+          </div>
 
           <div>
             <p className="text-xs font-medium text-muted-foreground mb-2">Matching</p>
             <div className="flex flex-wrap gap-1.5">
               {app.matchedSkills?.length ? (
-                app.matchedSkills.map((s) => (
-                  <Badge key={s} variant="success">
-                    {s}
-                  </Badge>
-                ))
+                app.matchedSkills.map((s) => {
+                  const isAdded = (app.addedSkills || []).some(
+                    (a) => a.toLowerCase() === s.toLowerCase()
+                  );
+                  return (
+                    <Badge
+                      key={s}
+                      variant="success"
+                      className={isAdded ? 'gap-1 pr-1.5' : undefined}
+                    >
+                      <span>{s}</span>
+                      {isAdded && (
+                        <button
+                          type="button"
+                          disabled={updatingSkills}
+                          onClick={() => handleUpdateSkills('remove', [s])}
+                          className="rounded-full p-0.5 hover:bg-emerald-700/20"
+                          title={`Undo added skill: ${s}`}
+                          aria-label={`Remove ${s}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </Badge>
+                  );
+                })
               ) : (
                 <span className="text-xs text-muted-foreground">None identified</span>
               )}
@@ -295,9 +385,17 @@ export function AnalysisPage() {
             <div className="flex flex-wrap gap-1.5">
               {app.partialSkills?.length ? (
                 app.partialSkills.map((s) => (
-                  <Badge key={s} variant="warning">
-                    {s}
-                  </Badge>
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={updatingSkills}
+                    onClick={() => handleUpdateSkills('add', [s])}
+                    className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800 transition-colors hover:bg-amber-200 disabled:opacity-60 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/60"
+                    title={`Add "${s}" to matching skills`}
+                  >
+                    <span>{s}</span>
+                    <Plus className="h-3 w-3" />
+                  </button>
                 ))
               ) : (
                 <span className="text-xs text-muted-foreground">None</span>
@@ -306,18 +404,72 @@ export function AnalysisPage() {
           </div>
 
           <div>
-            <p className="text-xs font-medium text-muted-foreground mb-2">Missing</p>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Missing <span className="text-[11px] opacity-80">(click to add)</span>
+              </p>
+              {app.missingSkills && app.missingSkills.length > 1 && (
+                <button
+                  type="button"
+                  disabled={updatingSkills}
+                  onClick={() => handleUpdateSkills('add_all_missing')}
+                  className="text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+                >
+                  + Add all
+                </button>
+              )}
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {app.missingSkills?.length ? (
                 app.missingSkills.map((s) => (
-                  <Badge key={s} variant="destructive">
-                    {s}
-                  </Badge>
+                  <button
+                    key={s}
+                    type="button"
+                    disabled={updatingSkills}
+                    onClick={() => handleUpdateSkills('add', [s])}
+                    className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-medium text-red-700 transition-colors hover:bg-red-200 disabled:opacity-60 dark:bg-red-950/60 dark:text-red-300 dark:hover:bg-red-900/60"
+                    title={`Add missing skill "${s}"`}
+                  >
+                    <span>{s}</span>
+                    <Plus className="h-3 w-3" />
+                  </button>
                 ))
               ) : (
                 <span className="text-xs text-muted-foreground">None</span>
               )}
             </div>
+          </div>
+
+          {/* Add custom skill & optional save-to-resume toggle */}
+          <div className="space-y-2 border-t border-border pt-3">
+            <form onSubmit={handleAddCustomSkill} className="flex items-center gap-1.5">
+              <Input
+                value={customSkill}
+                onChange={(e) => setCustomSkill(e.target.value)}
+                placeholder="Add another skill..."
+                className="h-8 text-xs"
+                disabled={updatingSkills}
+              />
+              <Button
+                type="submit"
+                size="sm"
+                variant="outline"
+                className="h-8 px-2.5 text-xs shrink-0"
+                disabled={updatingSkills || !customSkill.trim()}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add
+              </Button>
+            </form>
+            <label className="flex cursor-pointer items-center gap-2 text-[11px] text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={saveToResume}
+                onChange={(e) => setSaveToResume(e.target.checked)}
+                className="h-3.5 w-3.5 rounded border-input accent-primary"
+              />
+              <span>Also save added skills to my profile &amp; resume</span>
+            </label>
           </div>
 
           <div className="border-t border-border pt-3">

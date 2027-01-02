@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { authApi, getToken, saveToken } from '@/services/api';
 import { clearResumeCache, setCacheUserId } from '@/utils/resumeCache';
+import { clearJdImageCache } from '@/utils/jdImageCache';
 import type { GmailInfo, UserProfile } from '@/types';
 
 interface AuthContextValue {
@@ -80,6 +81,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     saveToken(null);
     await clearResumeCache();
+    await clearJdImageCache();
     setUser(null);
     setGmail({ connected: false });
   };

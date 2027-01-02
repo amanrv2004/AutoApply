@@ -11,6 +11,10 @@ import { Skeleton } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/StatusBadge';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { extractApiError, formatShortDate } from '@/utils';
+import {
+  APPLIED_STATUSES,
+  deleteCachedJdImagesForApplication,
+} from '@/utils/jdImageCache';
 
 const STATUS_OPTIONS = [
   'All',
@@ -48,6 +52,9 @@ export function ApplicationsPage() {
   const handleStatusChange = async (id: string, nextStatus: string) => {
     try {
       await applicationApi.updateStatus(id, { emailStatus: nextStatus });
+      if (APPLIED_STATUSES.has(nextStatus)) {
+        await deleteCachedJdImagesForApplication(id);
+      }
       toast.success(`Marked as ${nextStatus}`);
       queryClient.invalidateQueries({ queryKey: ['applications'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard-stats'] });
@@ -60,6 +67,7 @@ export function ApplicationsPage() {
     if (!deleteId) return;
     try {
       await applicationApi.delete(deleteId);
+      await deleteCachedJdImagesForApplication(deleteId);
       toast.success('Application deleted.');
       setDeleteId(null);
       queryClient.invalidateQueries({ queryKey: ['applications'] });
